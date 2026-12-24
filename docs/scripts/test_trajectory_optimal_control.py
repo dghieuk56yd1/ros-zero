@@ -192,3 +192,72 @@ def test_computed_torque_tracks_better_than_pd():
     pd = tc.simulate_arm(lambda q, qd, r: tc.joint_pd(q, qd, r, 20.0), 2.0)
     ct = tc.simulate_arm(lambda q, qd, r: tc.computed_torque(q, qd, r, 20.0), 2.0)
     assert np.abs(ct[250:]).max() < 0.02 * np.abs(pd[250:]).max()
+
+
+def test_lqr_keeps_away_from_minus_one():
+    """Kalman's inequality |1 + L| >= 1, hence at least 60 deg of phase margin."""
+    rng = np.random.default_rng(3)
+    for _ in range(20):
+        A, B = rng.normal(size=(3, 3)), rng.normal(size=(3, 1))
+        K, _ = tc.care(A, B, np.diag(rng.uniform(0.1, 5, 3)), np.array([[rng.uniform(0.1, 5)]]))
+        pm, _, dist, _ = tc.loop_margins(A, B, K)
+        assert dist > 1 - 1e-6 and abs(pm) > math.radians(60) - 1e-3
+    A, B = tc.lateral_model(0.2)
+    pm, delay, _, wc = tc.loop_margins(A, B, np.array([[2 * 0.2 / 0.09, 2 * 0.2 / 0.3]]))
+    assert pm == pytest.approx(1.144, abs=1e-3)                 # Pure Pursuit, section 05.5
+    assert 0.3 / (0.2 * delay) == pytest.approx(1.92, abs=0.01)
+
+
+def test_terminal_cost_replaces_the_horizon():
+    A, B = tc.lateral_model(0.5, 0.1)
+    Q, R = tc.bryson()
+    K, P, _ = tc.dare(A, B, Q, R)
+    for N in (1, 3, 10):
+        m = tc.LinearMpc(A, B, Q, R, N, np.inf, [np.inf, np.inf], P)
+        assert np.linalg.solve(m.H, m.F)[0] == pytest.approx(K[0], rel=1e-6)
+    m = tc.LinearMpc(A, B, Q, R, 1, np.inf, [np.inf, np.inf], np.zeros((2, 2)))
+    Kn = np.linalg.solve(m.H, m.F)
+    assert np.abs(np.linalg.eigvals(A - B @ Kn)).max() == pytest.approx(1.0)
+
+
+def test_soft_limits_are_exact_above_the_largest_multiplier():
+    A, B = tc.lateral_model(0.5, 0.1)
+    Q, R = tc.bryson()
+    _, P, _ = tc.dare(A, B, Q, R)
+    mpc = tc.LinearMpc(A, B, Q, R, 25, 0.4, [np.inf, 0.6], P)
+    x0 = np.array([1.5, -0.5])
+    U, dual = tc.state_duals(mpc, x0)
+    soft, s, _ = tc.soft_mpc(mpc, x0, 1.05 * dual.max())
+    assert s.max() < 1e-3 and np.abs(soft - U).max() < 1e-2
+    assert tc.soft_mpc(mpc, x0, 0.8 * dual.max())[1].max() > 0.01
+    U, s, _ = tc.soft_mpc(mpc, np.array([0.3, 0.9]), 1e4)       # hard limits have no solution here
+    assert U[0] == pytest.approx(-0.4, abs=1e-6) and s.max() == pytest.approx(0.9 - 0.6 - 0.04, abs=1e-3)
+
+
+def test_pd_with_gravity_loses_energy_and_stops_on_target():
+    target = np.radians([60.0, 30.0])
+    e, V = tc.regulate(target, 20.0, seconds=2.0)
+    assert np.abs(e).max() < 1e-6 and np.diff(V).max() < 1e-9
+    e, _ = tc.regulate(target, 20.0, gravity=False, seconds=2.0)
+    m = np.diag(tc.planar_2r(np.array([0.0, math.pi / 2]), np.zeros(2), **tc.TWO_R)[0])
+    assert m * 400 * e == pytest.approx(tc.planar_2r(target - e, np.zeros(2), **tc.TWO_R)[2], rel=1e-3)
+
+
+def test_model_error_bound_is_close_to_the_simulated_peak():
+    heavy = dict(tc.TWO_R, m2=tc.TWO_R["m2"] * 1.3)
+    _, bound = tc.model_error_bound(40.0, heavy)
+    e = tc.simulate_arm(lambda q, qd, r: tc.computed_torque(q, qd, r, 40.0), seconds=2.0, plant=heavy)[250:]
+    assert np.abs(e).max(0) == pytest.approx(bound, rel=0.05)
+
+
+@pytest.mark.parametrize("d", [0.005, 0.05, 0.2, 1.0])
+def test_quintic_has_the_least_jerk(d):
+    """Any admissible bump added to the quintic raises the integral of jerk^2."""
+    T, t = 2.0, np.linspace(0, 2.0, 4001)
+    c = tc.boundary_poly([0, 0, 0], [d, 0, 0], T)
+    jerk = tc.poly_eval(c, t, 3)
+    base = np.trapezoid(jerk ** 2, t) if hasattr(np, "trapezoid") else np.trapz(jerk ** 2, t)
+    assert base == pytest.approx(720 * d * d / T ** 5, rel=1e-3)
+    bump = np.poly1d([1, 0]) ** 3 * np.poly1d([-1, T]) ** 3 * np.poly1d([1, 0.3])
+    extra = 0.1 * d * np.polyval(np.polyder(bump, 3), t)
+    assert ((jerk + extra) ** 2).mean() > (jerk ** 2).mean()

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Chapter 05: trajectory smoothing, time parameterization, anti-windup, LQR, MPC and computed torque.
 
-Run from the repo root to print every number used in the chapter (about 15 s):
+Run from the repo root to print every number used in the chapter (about 10 s):
     python3 docs/scripts/trajectory_optimal_control.py
-    python3 docs/scripts/trajectory_optimal_control.py lqr mpc     # one section: poly snap time windup lqr mpc ctc
+    python3 docs/scripts/trajectory_optimal_control.py lqr mpc     # or: poly snap time jerk windup lqr margins
+                                                                   #     mpc horizon ctc regulate
 Units are SI (m, rad, s, N m). Tracking errors are written in the frame of the path.
 Requires numpy.
 """
@@ -256,6 +257,18 @@ def lateral_model(v, T=None):
 # --8<-- [end:lqr]
 
 
+# --8<-- [start:margins]
+def loop_margins(A, B, K, w=np.logspace(-3, 3, 200001)):
+    """Single input, continuous loop L(s) = K (sI - A)^-1 B: phase margin, delay margin, min |1 + L|, crossover."""
+    lam, V = np.linalg.eig(np.asarray(A, complex) + 1e-9 * np.diag(np.arange(len(A))))
+    L = ((K @ V)[0] * np.linalg.solve(V, np.asarray(B, complex))[:, 0] / (1j * w[:, None] - lam)).sum(1)
+    k = int(np.flatnonzero(np.abs(L) >= 1)[-1])                 # last crossing of |L| = 1
+    phase = math.pi + np.angle(L[k])
+    phase = phase - 2 * math.pi if phase > math.pi else phase
+    return phase, phase / w[k], float(np.abs(1 + L).min()), float(w[k])
+# --8<-- [end:margins]
+
+
 # --8<-- [start:mpc]
 def solve_qp(H, q, G, lo, hi, rho=1.0, iters=4000, eps=1e-7):
     """min 1/2 z^T H z + q^T z subject to lo <= G z <= hi, by ADMM (the splitting that OSQP uses)."""
@@ -298,6 +311,35 @@ class LinearMpc:
         U, self.iterations = solve_qp(self.H, self.F @ x0, G, -lim - off, lim - off, self.rho)
         return U[:self.m]
 # --8<-- [end:mpc]
+
+
+# --8<-- [start:softmpc]
+def state_duals(mpc, x0):
+    """Hard-constrained plan and the multipliers of its active state limits."""
+    rows = np.flatnonzero(np.isfinite(mpc.x_lim))
+    G = np.vstack([np.eye(mpc.N * mpc.m), mpc.Gam[rows]])
+    lim = np.r_[np.full(mpc.N * mpc.m, mpc.u_max), mpc.x_lim[rows]]
+    off = np.r_[np.zeros(mpc.N * mpc.m), (mpc.Phi @ x0)[rows]]
+    U, _ = solve_qp(mpc.H, mpc.F @ x0, G, -lim - off, lim - off, mpc.rho, iters=40000)
+    active = np.flatnonzero(np.abs(np.abs(G @ U + off) - lim) < 1e-5)
+    dual = np.zeros(len(lim))                                   # stationarity: H U + F x0 + G^T dual = 0
+    dual[active] = np.linalg.lstsq(G[active].T, -(mpc.H @ U + mpc.F @ x0), rcond=None)[0]
+    return U, np.abs(dual[mpc.N * mpc.m:])
+
+
+def soft_mpc(mpc, x0, weight):
+    """The same MPC with softened state limits: |x| <= x_max + s, s >= 0, cost + weight * s."""
+    n_u, rows = mpc.N * mpc.m, np.flatnonzero(np.isfinite(mpc.x_lim))
+    n_s = len(rows)
+    free, lim, Gx = (mpc.Phi @ x0)[rows], mpc.x_lim[rows], mpc.Gam[rows]
+    H = np.block([[mpc.H, np.zeros((n_u, n_s))], [np.zeros((n_s, n_u)), 1e-3 * np.eye(n_s)]])
+    I, Z, big = np.eye(n_s), np.zeros((n_s, n_u)), np.full(n_s, np.inf)
+    G = np.vstack([np.eye(n_u, n_u + n_s), np.hstack([Gx, -I]), np.hstack([Gx, I]), np.hstack([Z, I])])
+    lo = np.r_[np.full(n_u, -mpc.u_max), -big, -lim - free, np.zeros(n_s)]
+    hi = np.r_[np.full(n_u, mpc.u_max), lim - free, big, big]
+    z, k = solve_qp(H, np.r_[mpc.F @ x0, np.full(n_s, weight)], G, lo, hi, mpc.rho, iters=40000)
+    return z[:n_u], z[n_u:], k
+# --8<-- [end:softmpc]
 
 
 # --8<-- [start:nmpc]
@@ -373,6 +415,35 @@ def simulate_arm(control, seconds=4.0, dt=0.002, sub=4, plant=TWO_R, period=1.0)
             x = x + h / 6 * (k1 + 2 * k2 + 2 * k3 + f(x + h * k3, tau))
     return np.array(err)
 # --8<-- [end:ctc]
+
+
+# --8<-- [start:regulate]
+def regulate(target, wn, gravity=True, seconds=3.0, dt=1e-4, model=TWO_R):
+    """PD to a fixed pose, with or without gravity compensation. Returns the final error [rad] and V(t)."""
+    m = np.diag(planar_2r(np.array([0.0, math.pi / 2]), np.zeros(2), **model)[0])
+    kp, kd = m * wn ** 2, m * 2 * wn
+    q, qd, V = np.zeros(2), np.zeros(2), []
+    for _ in range(int(seconds / dt)):
+        M, C, g = planar_2r(q, qd, **model)
+        e = target - q
+        V.append(0.5 * qd @ M @ qd + 0.5 * e @ (kp * e))        # kinetic energy + energy of the virtual springs
+        tau = kp * e - kd * qd + (g if gravity else 0)
+        qd = qd + dt * np.linalg.solve(M, tau - C @ qd - g)
+        q = q + dt * qd
+    return target - q, np.array(V)
+
+
+def model_error_bound(wn, plant, model=TWO_R, period=1.0):
+    """Largest |d| along the reference and the bound |e| <= |d| / wn^2 of a critically damped joint."""
+    w, amp, mid = 2 * math.pi / period, np.array([0.6, 0.8]), np.array([0.8, -0.6])
+    d = []
+    for t in np.linspace(0, period, 400, endpoint=False):
+        q, qd, qdd = mid + amp * math.sin(w * t), amp * w * math.cos(w * t), -amp * w * w * math.sin(w * t)
+        (M, C, g), (Mh, Ch, gh) = planar_2r(q, qd, **plant), planar_2r(q, qd, **model)
+        d.append(np.linalg.solve(Mh, (M - Mh) @ qdd + (C - Ch) @ qd + g - gh))
+    peak = np.abs(d).max(0)
+    return peak, peak / wn ** 2
+# --8<-- [end:regulate]
 
 
 # ---------------------------------------------------------------- printed sections
@@ -542,8 +613,79 @@ def show_ctc():
           f"g {g.round(4)}, torque {computed_torque(q, qd, ref, 20.0).round(4)} N m")
 
 
-SECTIONS = dict(poly=show_poly, snap=show_snap, time=show_time, windup=show_windup, lqr=show_lqr, mpc=show_mpc,
-                ctc=show_ctc)
+def show_margins():
+    A, B = lateral_model(0.2)
+    K, _ = care(A, B, *bryson())
+    for name, gain in (("LQR", K), ("Pure Pursuit, L = 0.3", np.array([[2 * 0.2 / 0.09, 2 * 0.2 / 0.3]]))):
+        pm, dm, dist, wc = loop_margins(A, B, gain)
+        print(f"05.6 margins at 0.2 m/s, {name}: crossover {wc:.2f} rad/s, phase margin {math.degrees(pm):.1f} deg, "
+              f"delay margin {dm:.3f} s, min |1 + L| {dist:.4f}")
+    for r in (6.25, 0.625, 0.0625):
+        K, _ = care(A, B, bryson()[0], np.array([[r]]))
+        pm, dm, dist, wc = loop_margins(A, B, K)
+        print(f"  r = {r:7.4f}: K = {K[0].round(2)}, crossover {wc:6.2f} rad/s, phase margin {math.degrees(pm):.1f} deg, "
+              f"delay margin {1e3 * dm:.0f} ms, min |1 + L| {dist:.4f}")
+
+
+def show_horizon():
+    v, T = 0.5, 0.1
+    Q, R = bryson()
+    A, B = lateral_model(v, T)
+    K, P, _ = dare(A, B, Q, R)
+    for N in (1, 2, 3, 5, 10, 25):
+        out = []
+        for Pf in (np.zeros((2, 2)), Q, P):
+            m = LinearMpc(A, B, Q, R, N, np.inf, [np.inf, np.inf], Pf)
+            Kn = np.linalg.solve(m.H, m.F)[0]
+            out.append(np.abs(np.linalg.eigvals(A - B @ Kn[None])).max())
+        print(f"05.6 horizon N = {N:2d}: largest |z| with terminal cost 0: {out[0]:.3f}, Q: {out[1]:.3f}, P: {out[2]:.3f}")
+    mpc = LinearMpc(A, B, Q, R, 25, 0.4, [np.inf, 0.6], P)
+    for th in (0.55, 0.9):
+        x0 = np.array([0.3, th])
+        u = mpc(x0)[0]
+        print(f"  heading {th} rad, limit 0.6: hard limits u0 = {u:+.3f} after {mpc.iterations} iterations", end="")
+        for weight in (10.0, 1e4):
+            U, s, k = soft_mpc(mpc, x0, weight)
+            print(f"; soft {weight:g}: u0 = {U[0]:+.3f}, largest slack {s.max():.3f}, active {int((s > 1e-3).sum())} steps, {k} it", end="")
+        print()
+
+
+    x0 = np.array([1.5, -0.5])
+    U, dual = state_duals(mpc, x0)
+    print(f"  start (1.5 m, -0.5 rad): largest multiplier of |heading| <= 0.6 is {dual.max():.0f}", end="")
+    for weight in (100, 500, 600, 1000):
+        Us, s, _ = soft_mpc(mpc, x0, weight)
+        print(f"; weight {weight}: largest slack {s.max():.3f}, plan differs by {np.abs(Us - U).max():.3f}", end="")
+    print()
+
+
+def show_regulate():
+    target = np.radians([60.0, 30.0])
+    for gravity in (True, False):
+        e, V = regulate(target, 20.0, gravity)
+        print(f"05.6 PD to (60, 30) deg, gravity compensation {gravity}: final error {np.degrees(e).round(3)} deg, "
+              f"energy {V[0]:.3f} -> {V[-1]:.2e} J, largest rise {np.diff(V).max():.1e} J")
+    m = np.diag(planar_2r(np.array([0.0, math.pi / 2]), np.zeros(2), **TWO_R)[0])
+    q = target - regulate(target, 20.0, False)[0]
+    print(f"  g(q) / Kp at the resting pose: {np.degrees(planar_2r(q, np.zeros(2), **TWO_R)[2] / (400 * m)).round(3)} deg")
+    heavy = dict(TWO_R, m2=TWO_R["m2"] * 1.3)
+    for wn in (10.0, 20.0, 40.0):
+        d, bound = model_error_bound(wn, heavy)
+        e = np.degrees(simulate_arm(lambda q, qd, r: computed_torque(q, qd, r, wn), plant=heavy)[500:])
+        print(f"  link 2 30 % heavier, wn = {wn:.0f}: |d| <= {d.round(1)} rad/s^2, bound {np.degrees(bound).round(2)} deg, "
+              f"measured peak {np.abs(e).max(0).round(2)} deg")
+
+
+def show_jerk():
+    v, a, j = 0.45, 0.9, 10.0
+    ta = a / j + v / a
+    print(f"05.4 jerk limits v = {v}, a = {a}, j = {j}: a reached above {2 * a ** 3 / j ** 2:.4f} rad, v above {v * ta:.4f} rad")
+    for d in (0.005, 0.05, 0.2, 1.0):
+        print(f"  {d:5.3f} rad: {jerk_time(d, v, a, j):.3f} s, without jerk limit {trapezoid_time(d, v, a):.3f} s")
+
+
+SECTIONS = dict(poly=show_poly, snap=show_snap, time=show_time, jerk=show_jerk, windup=show_windup, lqr=show_lqr,
+                margins=show_margins, mpc=show_mpc, horizon=show_horizon, ctc=show_ctc, regulate=show_regulate)
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or SECTIONS:

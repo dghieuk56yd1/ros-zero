@@ -242,3 +242,42 @@ def test_teb_side_depends_on_the_guess():
         assert (clearance(fine[:, 0], fine[:, 1]) > 0.18).all() and (dt > 0).all()
         speed = np.linalg.norm(np.diff(poses[:, :2], axis=0), axis=1) / dt
         assert 0.30 < speed.max() < 0.36                        # limits are penalties: the band exceeds them a little
+
+
+def test_voxel_aging_rules():
+    assert pc.voxel_lifetime(15.0, in_view=False) == pytest.approx(15.2)
+    assert pc.voxel_lifetime(15.0, 15.0) < 1.1
+    assert pc.voxel_lifetime(15.0, 0.0, "exponential") == math.inf           # decay * exp(-t) never becomes negative
+
+
+def test_informed_volume_and_ball():
+    assert [pc.ball_volume(d) for d in (1, 2, 3)] == pytest.approx([2, math.pi, 4 * math.pi / 3])
+    assert pc.informed_volume(2.977, 2.4, 2) == pytest.approx(4.12, abs=0.01)
+    rng, d, c, m = np.random.default_rng(0), 4, 1.3, 1.0         # Monte Carlo in the bounding box
+    half = np.r_[c / 2, np.full(d - 1, math.sqrt(c * c - m * m) / 2)]
+    x = rng.uniform(-1, 1, (200000, d)) * half
+    f = np.eye(d)[0] * m / 2
+    inside = np.linalg.norm(x - f, axis=1) + np.linalg.norm(x + f, axis=1) <= c
+    assert inside.mean() * np.prod(2 * half) == pytest.approx(pc.informed_volume(c, m, d), rel=0.02)
+
+
+def test_completeness_bound_is_safe():
+    m, p, n = pc.completeness_samples(8.0, 0.2, 0.3, 24.0)
+    hits = np.random.default_rng(0).binomial(n, p, 20000)
+    assert m == 200 and np.mean(hits < m) == pytest.approx(0.01, abs=0.004)
+
+
+def test_softmin_is_a_preconditioned_gradient_step():
+    g, std = np.array([0.5, -0.2, 0.1]), np.array([0.4, 0.2, 0.3])
+    shift, share = pc.linear_softmin(g, std, 0.3)
+    e = np.random.default_rng(1).normal(size=(400000, 3)) * std
+    w = np.exp(-(e @ g) / 0.3)
+    assert (w @ e) / w.sum() == pytest.approx(shift, abs=0.01)
+    assert w.sum() ** 2 / (w ** 2).sum() / len(w) == pytest.approx(share, rel=0.02)
+
+
+def test_swept_angle_tells_the_sides_apart():
+    x = np.linspace(0, 4, 50)
+    left, right = (np.column_stack([x, side * np.sin(np.pi * x / 4)]) for side in (1, -1))
+    assert pc.swept_angle(right, (2, 0)) - pc.swept_angle(left, (2, 0)) == pytest.approx(2 * math.pi)
+    assert pc.swept_angle(left, (2, 3)) == pytest.approx(pc.swept_angle(right, (2, 3)))

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Chapter 05: costmap, graph search, sampling planners and path tracking for a differential-drive robot.
 
-Run from the repo root to print every number used in the chapter (about 40 s):
+Run from the repo root to print every number used in the chapter (about 60 s):
     python3 docs/scripts/planning_control.py
     python3 docs/scripts/planning_control.py hybrid track   # one section: cost graph replan hybrid sampling
-                                                            #              pursuit track local
+                                                            #              theory pursuit track local
 Main demos: A* against Hybrid A*, and Pure Pursuit against Regulated Pure Pursuit.
 Units are SI (m, rad, s). Grid cells are (row j, column i); poses are (x, y, yaw) in `map`.
 Requires numpy.
@@ -45,6 +45,22 @@ def inflate(occupied, res, inscribed, radius, scaling):
     cost[occupied] = LETHAL
     return cost, dist
 # --8<-- [end:inflation]
+
+
+# --8<-- [start:aging]
+def voxel_lifetime(decay, accel=0.0, model="linear", in_view=True, dt=0.2, t_max=3600.0):
+    """Seconds until spatio_temporal_voxel_layer (Humble) forgets a voxel that is no longer measured."""
+    age, t = 0.0, 0.0                                           # age = now - time of the mark
+    while t < t_max:
+        t += dt
+        age += dt
+        left = decay - age if model == "linear" else decay * math.exp(-age)
+        jump = accel * age ** 3 / 6 if in_view else 0.0         # voxels inside the frustum age faster
+        if left - jump < 0:
+            return t
+        age += jump                                             # the layer moves the mark back in time
+    return math.inf
+# --8<-- [end:aging]
 
 
 # --8<-- [start:astar]
@@ -502,6 +518,35 @@ def shortcut(world, path, tries=200, seed=0):
 # --8<-- [end:rrt]
 
 
+# --8<-- [start:rrttheory]
+def ball_volume(d):
+    return math.pi ** (d / 2) / math.gamma(d / 2 + 1)
+
+
+def completeness_samples(length, clearance, step, volume, d=2, fail=0.01):
+    """Samples after which the proof guarantees a path with probability 1 - fail: (balls m, hit rate p, n)."""
+    nu = min(clearance, step)
+    m, p = math.ceil(5 * length / nu), ball_volume(d) * (nu / 5) ** d / volume
+    lo, hi = m / p, 10 * m / p
+    while hi - lo > 1:                                          # P(Poisson(n p) < m) <= fail
+        n = (lo + hi) / 2
+        k = np.arange(m)
+        logs = k * math.log(n * p) - n * p - np.array([math.lgamma(i + 1) for i in k])
+        lo, hi = (n, hi) if np.exp(logs).sum() > fail else (lo, n)
+    return m, p, math.ceil(hi)
+
+
+def rrt_star_neighbours(n, d):
+    """Expected number of samples inside the smallest admissible radius: 2^d (1 + 1/d) log n."""
+    return 2 ** d * (1 + 1 / d) * math.log(n)
+
+
+def informed_volume(c_best, c_min, d):
+    """Volume of the points x with |x - start| + |x - goal| <= c_best in d dimensions."""
+    return ball_volume(d) * c_best / 2 * (math.sqrt(c_best ** 2 - c_min ** 2) / 2) ** (d - 1)
+# --8<-- [end:rrttheory]
+
+
 def path_length(path):
     p = np.asarray(path, float)[:, :2]
     return float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum())
@@ -687,6 +732,14 @@ class Mppi:
 # --8<-- [end:mppi]
 
 
+# --8<-- [start:softmin]
+def linear_softmin(g, std, temperature):
+    """MPPI update for a cost that is linear in the noise, S = g.e: exact mean shift and effective share."""
+    g, std = np.asarray(g, float), np.asarray(std, float)
+    return -std ** 2 * g / temperature, math.exp(-((std * g / temperature) ** 2).sum())
+# --8<-- [end:softmin]
+
+
 # --8<-- [start:teb]
 def teb_residuals(z, start, goal, clearance, lim, robot):
     """Stacked weighted residuals of a band: n poses between start and goal, n + 1 time gaps."""
@@ -734,6 +787,15 @@ def teb(start, goal, guess, clearance, lim, robot=0.18, iters=60):
     n = len(guess)
     return np.vstack([start, z[:3 * n].reshape(n, 3), goal]), z[3 * n:], float(r @ r)
 # --8<-- [end:teb]
+
+
+# --8<-- [start:winding]
+def swept_angle(path, point):
+    """Signed angle [rad] through which the line of sight from `point` turns along the path."""
+    d = np.asarray(path, float)[:, :2] - np.asarray(point, float)
+    cross = d[:-1, 0] * d[1:, 1] - d[:-1, 1] * d[1:, 0]
+    return float(np.arctan2(cross, (d[:-1] * d[1:]).sum(1)).sum())
+# --8<-- [end:winding]
 
 
 # ---------------------------------------------------------------- scenes and printed sections
@@ -917,6 +979,45 @@ def show_sampling(seeds=10):
     print(f"  ellipse for c_best {c:.2f} m: {math.pi / 4 * c * math.sqrt(c * c - 2.4 ** 2) / 96:.3f} of the map area")
 
 
+def show_theory():
+    print("05.1 spatio-temporal voxel, 5 Hz updates: seconds until an unseen voxel disappears")
+    for model in ("linear", "exponential"):
+        print(f"  {model:11s} decay 15: out of view {voxel_lifetime(15, 15, model, False):.1f}, "
+              + ", ".join(f"in view a = {a:g}: {voxel_lifetime(15, a, model):.1f}" for a in (0, 1, 5, 15)))
+    m, p, n = completeness_samples(8.0, 0.2, 0.3, 24.0)
+    first = [int(np.isfinite(rrt(*rrt_world(), 2000, star=False, seed=s)[0]).argmax()) + 1 for s in range(20)]
+    print(f"05.3 RRT, path of 8 m with 0.2 m clearance in 24 m^2: {m} balls, hit rate {p:.2e}, "
+          f"proof needs {n} samples for 99 %; measured first path: median {np.median(first):.0f}, worst of 20 {max(first)}")
+    for d in (2, 3, 6, 7):
+        v = informed_volume(1.1, 1.0, d)
+        print(f"  d = {d}: neighbours at n = 1e4 {rrt_star_neighbours(1e4, d):7.0f}; informed set for c = 1.1 c_min: "
+              f"{v / informed_volume(1.5, 1.0, d):.3f} of the one for 1.5, fills {ball_volume(d) / 2 ** d:.3f} of its box")
+    g, std = np.full(28, 0.2), np.full(28, 0.4)
+    for lam in (0.1, 0.3, 1.0):
+        shift, share = linear_softmin(g, std, lam)
+        e = np.random.default_rng(0).normal(size=(200000, 28)) * std
+        w = np.exp(-(e @ g - (e @ g).min()) / lam)
+        w /= w.sum()
+        print(f"05.5 MPPI, linear cost, 28 steps, lambda {lam}: shift {shift[0]:.4f}, sampled {(w @ e).mean():.4f}; "
+              f"effective share {share:.2e}, sampled {1 / (w ** 2).sum() / len(w):.2e}")
+    for steps in (14, 28, 56):
+        for lam in (0.1, 0.3, 1.0):
+            path, clearance = local_scene()
+            lim = dict(v=0.30, w=1.0, av=0.8, aw=2.0, dv=1.0, dw=2.5)
+            mppi, pose, twist, eff = Mppi(lim, steps=steps, temperature=lam), np.zeros(3), (0.0, 0.0), []
+            for _ in range(40):
+                ahead = path[int(np.linalg.norm(path - pose[:2], axis=1).argmin()):][:41]
+                cmd = mppi(pose, twist, ahead, clearance)
+                eff.append(mppi.effective)
+                twist = smoother_step(twist, cmd, 0.1, lim)
+                pose = rollout(pose, np.array([twist[0]]), np.array([twist[1]]), 0.1, 1)[0, 0]
+            print(f"  post scene, first 4 s, {steps} steps, lambda {lam}: {np.median(eff):6.1f} of 1000 samples effective")
+    x = np.linspace(0, 4, 81)
+    left, right = (np.column_stack([x, side * 0.4 * np.sin(np.pi * x / 4)]) for side in (1, -1))
+    a, b = swept_angle(left, (2.0, 0.05)), swept_angle(right, (2.0, 0.05))
+    print(f"05.5 angle swept around the post: left {a:.4f}, right {b:.4f}, difference / 2 pi = {(b - a) / (2 * math.pi):.6f}")
+
+
 def show_pursuit():
     print("05.5 Pure Pursuit, linearised: wn = sqrt(2) v / L, damping 0.707; repo A lookahead time 1.5 s")
     print(f"  wn = {SQRT2 / 1.5:.3f} rad/s while 0.25 <= 1.5 v <= 0.7 m; at v = 0.2 m/s L = 0.30 m")
@@ -1045,7 +1146,7 @@ def show_local():
               f"top speed {top:.3f} m/s, {ms:.0f} ms")
 
 
-SECTIONS = dict(cost=show_cost, graph=show_graph, replan=show_replan, hybrid=show_hybrid, sampling=show_sampling,
+SECTIONS = dict(cost=show_cost, graph=show_graph, replan=show_replan, hybrid=show_hybrid, sampling=show_sampling, theory=show_theory,
                 pursuit=show_pursuit, track=show_track, local=show_local)
 
 if __name__ == "__main__":
