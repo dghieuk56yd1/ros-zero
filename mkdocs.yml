@@ -85,6 +85,9 @@ validation:
 nav:
   - Trang chủ: index.md
   - Kiểm kê: 00_audit_inventory.md
+  - Thao tác từ số 0:
+      - Linux và Ubuntu: 01_linux_ubuntu_from_zero.md
+      - ROS 2 CLI: 02_ros2_cli_from_zero.md
   - Giáo trình:
       - book/index.md
       - Nền tảng:

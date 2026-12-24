@@ -6,6 +6,15 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 |---|---|
 | [`check_references.py`](check_references.py) | Kiểm tra mọi đường dẫn `_references/...` đã trích có tồn tại, số dòng nằm trong file |
 | [`gen_yaml_appendix.py`](gen_yaml_appendix.py) | Sinh [phụ lục tham số YAML](../repos/yaml_parameters.md) (cần PyYAML) |
+| [`ros_env.sh`](ros_env.sh) | Nạp ROS 2 và workspace an toàn trong script, dùng ở [01. Linux](../01_linux_ubuntu_from_zero.md) (`source`, không chạy trực tiếp) |
+| [`run_robot.sh`](run_robot.sh) | Chạy nhiều node, một node chết thì dừng hết, không để lại node mồ côi |
+| [`amr-bringup.service`](amr-bringup.service) | Dịch vụ `systemd` chạy bringup của repo A khi khởi động máy |
+| [`99-robot-serial.rules`](99-robot-serial.rules) | Luật `udev` cho `/dev/esp32_base`, `/dev/lidar` |
+| [`two_robots.launch.py`](two_robots.launch.py) | Hai robot trong một launch file, dùng ở [02. ROS 2 CLI](../02_ros2_cli_from_zero.md) (cần package của repo A) |
+| [`fake_esp32_base.py`](fake_esp32_base.py) | ESP32 giả của repo A: cùng topic, QoS, frame và gói LiDAR UDP, gây được 4 lỗi để tập chẩn đoán (cần ROS 2 Humble) |
+| [`dds_probe.py`](dds_probe.py) | Đo tỉ lệ mất và độ trễ message giữa hai máy (cần ROS 2 Humble) |
+| [`cyclonedds_wifi.xml`](cyclonedds_wifi.xml), [`fastdds_wifi.xml`](fastdds_wifi.xml) | Cấu hình DDS cho robot trên Wi-Fi |
+| [`test_linux_ros2_tools.py`](test_linux_ros2_tools.py) | Test cho các file trên; phần cần ROS 2 thiếu thì bỏ qua |
 | [`se3_quaternion_slerp.py`](se3_quaternion_slerp.py) | Code và số liệu của [01. Kiến trúc ROS 2, DDS và TF2](../book/01_architecture_dds_tf2.md): $SE(3)$, quaternion, SLERP, buffer TF2 thu nhỏ (cần numpy) |
 | [`test_architecture_dds_tf2.py`](test_architecture_dds_tf2.py) | Test cho file 01: phần toán chỉ cần numpy, phần QoS, executor, lifecycle, tf2 cần ROS 2 Humble |
 | [`manipulator_dls_ik.py`](manipulator_dls_ik.py) | Code và số liệu của [02b. Động học và động lực học tay máy](../book/02b_manipulator_kinematics_dynamics.md) (cần numpy, chạy khoảng 25 s) |
