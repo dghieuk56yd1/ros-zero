@@ -29,11 +29,13 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`ch03_laser_geometry.cpp`](ch03_laser_geometry.cpp) | Kiểm tra khi nào `laser_geometry` bù chuyển động (cần ROS 2 Humble) |
 | [`estimation_ekf2d.py`](estimation_ekf2d.py) | Code và số liệu của [03. Ước lượng và định vị](../book/03_estimation_localization.md): EKF 2D encoder + IMU so với dead-reckoning, UKF, ESKF, ICP, NDT (cần numpy, chạy khoảng 40 s) |
 | [`test_estimation_ekf2d.py`](test_estimation_ekf2d.py) | Test cho file 03; phần đối chiếu cần `ahrs`, `small_gicp` hoặc `robot_localization`, thiếu thì bỏ qua |
+| [`particle_filter_mcl.py`](particle_filter_mcl.py) | Code và số liệu của [mục 03.9. Particle Filter và MCL](../book/03_estimation_localization.md#mcl): số hạt hiệu dụng, resample, beam model và EM, phục hồi khi bị bế đi (cần numpy, chạy khoảng 80 s) |
+| [`test_particle_filter_mcl.py`](test_particle_filter_mcl.py) | Test cho mục 03.9, chỉ cần numpy |
 | [`ch04_amcl.py`](ch04_amcl.py) | Code và số liệu của [chương 4](../book/04_amcl.md) (cần numpy, chạy khoảng 1 phút) |
 | [`test_ch04_amcl.py`](test_ch04_amcl.py) | Test cho chương 4, gồm đối chiếu với thư viện và node `nav2_amcl` |
 | [`ch04_nav2_amcl.cpp`](ch04_nav2_amcl.cpp) | Giao diện C tới thư viện `nav2_amcl`, test tự biên dịch (cần ROS 2 Humble) |
 | [`ch04_fake_robot.py`](ch04_fake_robot.py) | Robot giả lập để chạy node `amcl` thật không cần phần cứng (cần ROS 2 Humble) |
-| [`slam_occupancy_posegraph.py`](slam_occupancy_posegraph.py) | Code và số liệu của [04. SLAM và lập bản đồ](../book/04_slam_mapping.md): lưới log-odds, FastSLAM, pose graph, đóng vòng, EKF lặp (cần numpy, chạy khoảng 30 s) |
+| [`slam_occupancy_posegraph.py`](slam_occupancy_posegraph.py) | Code và số liệu của [04. SLAM và lập bản đồ](../book/04_slam_mapping.md): lưới log-odds, FastSLAM, pose graph, quên pose, đóng vòng và loại vòng sai, EKF lặp, dự đoán bằng IMU (cần numpy, chạy khoảng 60 s) |
 | [`test_slam_occupancy_posegraph.py`](test_slam_occupancy_posegraph.py) | Test cho file 04 SLAM, gồm đối chiếu với GTSAM (`pip install gtsam`, thiếu thì bỏ qua) |
 | [`planning_control.py`](planning_control.py) | Code và số liệu của [05. Lập kế hoạch và điều khiển](../book/05_planning_control.md): A\* so với Hybrid A\*, Pure Pursuit so với Regulated Pure Pursuit, costmap, RRT\*, DWB, TEB, MPPI (cần numpy) |
 | [`test_planning_control.py`](test_planning_control.py) | Test cho `planning_control.py`; phần đối chiếu cần `ompl`, thiếu thì bỏ qua |

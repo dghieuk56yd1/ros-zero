@@ -3,15 +3,15 @@
 [AMCL](04_amcl.md) cần một bản đồ có sẵn. Chương này trả lời câu trước đó: bản đồ ấy từ đâu ra, khi chính vị trí của robot cũng chưa biết. SLAM (Simultaneous Localization and Mapping) ước lượng cả hai cùng lúc.
 
 !!! info "Mức kiểm chứng"
-    - **Đã chạy**: mọi con số lấy từ [`slam_occupancy_posegraph.py`](../scripts/slam_occupancy_posegraph.py), với 18 test trong [`test_slam_occupancy_posegraph.py`](../scripts/test_slam_occupancy_posegraph.py). Bộ tối ưu pose graph trên $SE(3)$ cho cùng nghiệm với thư viện GTSAM.
-    - **Đã chạy, không kèm code trong sách**: node `async_slam_toolbox_node` 2.6.10 thật với đúng file tham số của repo A trên robot giả lập; phép đếm hit/pass bằng thư viện Karto đã biên dịch.
+    - **Đã chạy**: mọi con số lấy từ [`slam_occupancy_posegraph.py`](../scripts/slam_occupancy_posegraph.py), với 27 test trong [`test_slam_occupancy_posegraph.py`](../scripts/test_slam_occupancy_posegraph.py). Bộ tối ưu pose graph trên $SE(3)$ cho cùng nghiệm với thư viện GTSAM.
+    - **Đã chạy, không kèm code trong sách**: node `async_slam_toolbox_node` 2.6.10 thật với đúng file tham số của repo A trên robot giả lập, gồm cả đo CPU và RAM ở mục 04.6; phép đếm hit/pass bằng thư viện Karto đã biên dịch.
     - **Chỉ đọc**: header Karto đi kèm SLAM Toolbox; file cấu hình và header của Cartographer 2.0.0.
     - **Chỉ tra qua trích đoạn**: bài báo của Cartographer, FAST-LIO, Scan Context.
     - **Chưa chạy**: Cartographer, FAST-LIO, RViz, robot thật. Mọi dữ liệu LiDAR ở đây là mô phỏng.
 
 ```bash
 pip install numpy pytest
-python3 docs/scripts/slam_occupancy_posegraph.py                 # khoảng 30 giây
+python3 docs/scripts/slam_occupancy_posegraph.py                 # khoảng 60 giây
 python3 docs/scripts/slam_occupancy_posegraph.py slam --pgm /tmp/maps   # ghi 3 ảnh bản đồ để xem
 python3 -m pytest -q docs/scripts/test_slam_occupancy_posegraph.py
 ```
@@ -226,7 +226,22 @@ $$
 w^{[j]}\leftarrow w^{[j]}\,\frac{1}{\sqrt{\det S}}\exp\!\big(-\tfrac12\boldsymbol\nu^\top S^{-1}\boldsymbol\nu\big)
 $$
 
-**Số hạt hiệu dụng**: $n_{eff}=1/\sum (w^{[j]})^2$. Bằng $n$ khi các hạt ngang nhau, bằng 1 khi một hạt chiếm hết. Chỉ resample khi $n_{eff}<n/2$.
+Công thức này là likelihood của phép đo khi **chưa** biết landmark, tức đã lấy trung bình theo mọi vị trí có thể của nó: $\int\mathcal N(\mathbf z;h(\mathbf m),R)\,\mathcal N(\mathbf m;\boldsymbol\mu_k,P_k)\,d\mathbf m$. Sau tuyến tính hóa, $\mathbf z=h(\boldsymbol\mu_k)+H(\mathbf m-\boldsymbol\mu_k)+\text{noise}$ là tổng hai Gauss độc lập, nên hiệp phương sai cộng lại thành $S$.
+
+**Số hạt hiệu dụng** $n_{eff}$ và lý do chỉ resample khi $n_{eff}<n/2$: xem [mục 03.9](03_estimation_localization.md#mcl).
+
+**Proposal của GMapping và FastSLAM 2.0.** LiDAR nét hơn odometry nhiều lần, nên rải hạt theo odometry thì hầu hết hạt rơi vào chỗ LiDAR bác bỏ. [Mệnh đề 3, mục 03.9](03_estimation_localization.md#mcl) cho proposal tối ưu $p(\mathbf x_t\mid\mathbf x_{t-1},\mathbf z_t)\propto p(\mathbf z_t\mid\mathbf m,\mathbf x_t)\,p(\mathbf x_t\mid\mathbf x_{t-1},\mathbf u_t)$. Nó không có dạng đóng, nên mỗi hạt làm như sau:
+
+1. Scan matching với bản đồ riêng của hạt, được đỉnh $\hat{\mathbf x}$.
+2. Lấy $K$ điểm $\mathbf x_k$ quanh $\hat{\mathbf x}$, tính $\pi_k=p(\mathbf z_t\mid\mathbf m,\mathbf x_k)\,p(\mathbf x_k\mid\mathbf x_{t-1},\mathbf u_t)$ và khớp một Gauss:
+
+    $$
+    \eta=\sum_k\pi_k,\qquad \boldsymbol\mu=\frac1\eta\sum_k\pi_k\mathbf x_k,\qquad \Sigma=\frac1\eta\sum_k\pi_k(\mathbf x_k-\boldsymbol\mu)(\mathbf x_k-\boldsymbol\mu)^\top
+    $$
+
+3. Rút $\mathbf x_t\sim\mathcal N(\boldsymbol\mu,\Sigma)$, nhân trọng số với $\eta\approx p(\mathbf z_t\mid\mathbf x_{t-1})$.
+
+Trọng số không phụ thuộc mẫu rút được nên ít phân tán, và cần ít hạt hơn hẳn. Code của chương dùng proposal đơn giản (odometry); bước này chỉ dẫn xuất, chưa cài đặt.
 
 **Với occupancy grid** (cách của GMapping), "$K$ EKF" được thay bằng một lưới log-odds riêng cho mỗi hạt.
 
@@ -335,7 +350,20 @@ rồi cập nhật $T_i\leftarrow T_i\operatorname{Exp}(\boldsymbol\delta_i)$ v�
 
 **Levenberg–Marquardt.** Giải $(H+\lambda\operatorname{diag}H)\boldsymbol\delta=-\mathbf g$. $F$ giảm thì nhận bước và giảm $\lambda$ (gần Gauss–Newton). $F$ tăng thì **bỏ** bước và tăng $\lambda$ (bước ngắn, gần gradient descent). $F$ không bao giờ tăng.
 
-**Gauge.** Dời cả bản đồ 1 m thì mọi $\mathbf e_{ij}$ không đổi, nên $H$ suy biến 6 hướng. Cố định $T_0$ là đủ.
+*Vì sao LM luôn tìm được bước giảm.* Gradient của $F$ là $2\mathbf g$. Với $\boldsymbol\delta=-(H+\lambda D)^{-1}\mathbf g$ và $D=\operatorname{diag}H$, đạo hàm theo hướng đó là $2\mathbf g^\top\boldsymbol\delta=-2\mathbf g^\top(H+\lambda D)^{-1}\mathbf g<0$ vì ma trận xác định dương. Khi $\lambda$ lớn, $\boldsymbol\delta\approx-\frac1\lambda D^{-1}\mathbf g$ và $F$ đổi một lượng $-\frac2\lambda\mathbf g^\top D^{-1}\mathbf g+O(\lambda^{-2})$: đủ lớn thì chắc chắn giảm. Gauss–Newton không có bảo đảm này vì bước dài cố định.
+
+**Gauge.** Dời cả bản đồ 1 m thì mọi $\mathbf e_{ij}$ không đổi.
+
+**Mệnh đề 1.** Đồ thị liên thông thì $H$ mất đúng 6 hướng, không hơn.
+*Chứng minh.* Theo công thức trong khung,
+
+$$
+\boldsymbol\delta^\top H\boldsymbol\delta=\sum_{(i,j)}\big\|J_r^{-1}(\mathbf e_{ij})\big(\boldsymbol\delta_j-\operatorname{Ad}_{T_{ij}^{-1}}\boldsymbol\delta_i\big)\big\|^2_{\Omega_{ij}}
+$$
+
+$J_r^{-1}$ khả nghịch và $\Omega_{ij}\succ0$, nên tổng bằng 0 khi và chỉ khi $\boldsymbol\delta_j=\operatorname{Ad}_{T_{ij}^{-1}}\boldsymbol\delta_i$ trên mọi cạnh. Đi dọc các cạnh từ nút 0, mọi $\boldsymbol\delta_j$ được quyết định bởi $\boldsymbol\delta_0\in\mathbb R^6$. Đi theo đường nào cũng ra cùng kết quả vì $\operatorname{Ad}_{AB}=\operatorname{Ad}_A\operatorname{Ad}_B$ và tích các $T_{ij}$ quanh một vòng bằng $I$. ∎
+
+Cố định $T_0$ là đủ. Ngược lại, đồ thị gồm hai mảnh rời nhau mất 12 hướng: phải có ít nhất một cạnh nối.
 
 **Cấu trúc thưa.** Khối $H_{ij}\ne0$ chỉ khi có cạnh nối $i$ với $j$. 1000 pose với 50 đóng vòng có 2049 khối khác 0 trên 500 500 khối của nửa dưới: 0.4 %.
 
@@ -348,6 +376,30 @@ $$
 $$
 
 Cholesky thưa làm đúng phép này cho từng pose một. Loại pose $a$ **nối mọi hàng xóm của nó với nhau** (số hạng $H_{ba}H_{aa}^{-1}H_{ab}$), tạo khối mới gọi là **fill-in**. Loại nút ít hàng xóm trước (minimum degree) thì ít fill-in. Trong bundle adjustment, $a$ là toàn bộ landmark: $H_{aa}$ là đường chéo khối, nghịch đảo gần như miễn phí, nên người ta gọi riêng tên "Schur complement trick".
+
+**Schur complement cũng là phép quên đúng cách.** Đồ thị lớn mãi thì phải bỏ pose cũ. Viết niềm tin ở dạng thông tin: $p(\mathbf x)\propto\exp(-\frac12\mathbf x^\top H\mathbf x+\mathbf b^\top\mathbf x)$.
+
+**Mệnh đề 2.** Lấy tích phân bỏ $\mathbf x_a$ thì phần còn lại là Gauss với
+
+$$
+\boxed{H'=H_{bb}-H_{ba}H_{aa}^{-1}H_{ab},\qquad \mathbf b'=\mathbf b_b-H_{ba}H_{aa}^{-1}\mathbf b_a}
+$$
+
+*Chứng minh.* Gom các số hạng chứa $\mathbf x_a$: $-\frac12\mathbf x_a^\top H_{aa}\mathbf x_a+\mathbf x_a^\top\mathbf c$ với $\mathbf c=\mathbf b_a-H_{ab}\mathbf x_b$. Hoàn thành bình phương, tích phân Gauss theo $\mathbf x_a$ cho hằng số nhân $\exp(\frac12\mathbf c^\top H_{aa}^{-1}\mathbf c)$. Khai triển $\mathbf c$ rồi gộp với các số hạng của $\mathbf x_b$ được hai công thức trên. ∎
+
+Chỉ **xóa hàng và cột** của $\mathbf x_a$ là phép khác hẳn: đó là giả định $\mathbf x_a$ đã biết chính xác, nên phần còn lại quá tự tin (ví dụ ở 04.3.5). Giá của phép quên đúng: mọi hàng xóm của $\mathbf x_a$ bị nối với nhau, đồ thị dày dần lên.
+
+**Đóng vòng giảm bất định ở đâu.** Đường thẳng, odometry độc lập từng bước với phương sai $\sigma_i^2$. Đặt $s_k=\sum_{i\le k}\sigma_i^2$. Cạnh đóng vòng nối pose cuối $N$ về gốc, phương sai $\sigma_c^2$.
+
+**Mệnh đề 3.** Với $S=s_N+\sigma_c^2$ và $\nu$ là độ hở khi đóng vòng (phép đo trừ odometry):
+
+$$
+\boxed{x_k\leftarrow x_k+\frac{s_k}S\,\nu,\qquad \operatorname{var}(x_k)=s_k-\frac{s_k^2}S}
+$$
+
+*Chứng minh.* Cập nhật Kalman với phép đo của $x_N$. $x_k$ là tổng $k$ bước đầu nên $\operatorname{cov}(x_k,x_N)=s_k$, phương sai của innovation là $S$, độ lợi là $s_k/S$. ∎
+
+Với $\sigma_c\to0$, phương sai lớn nhất ở **giữa** vòng và bằng $\frac{s_N}4$: sai số giảm một nửa tại đó, còn hai đầu gần như bằng 0. Muốn bản đồ chính xác ở giữa thì cần thêm đóng vòng, không phải thêm scan. Khi có cả góc quay, sai lệch hướng nhân với quãng đường nên con số khác đi, nhưng dạng "phình ở giữa" vẫn vậy.
 
 ### 04.3.4. Pseudocode và code
 
@@ -380,6 +432,12 @@ until |d| small
     --8<-- "docs/scripts/slam_occupancy_posegraph.py:optimize"
     ```
 
+=== "Quên pose, bất định của chuỗi"
+
+    ```python title="docs/scripts/slam_occupancy_posegraph.py"
+    --8<-- "docs/scripts/slam_occupancy_posegraph.py:marginal"
+    ```
+
 **Độ phức tạp**: lắp $H$ là $O(E)$ với $E$ cạnh. Giải: chuỗi không đóng vòng $O(n)$, ma trận đặc $O(n^3)$, thực tế ở giữa, tùy fill-in.
 
 | Tham số | Vai trò |
@@ -402,7 +460,24 @@ $$
 3. Thế ngược: $x_1=\frac{100\cdot1.8154}{200}=0.9077$ m.
 4. Phần dư: ba cạnh odometry mỗi cạnh $-0.0923$ m, cạnh đóng vòng $+0.0231$ m.
 
-Sai lệch 0.3 m được **chia theo phương sai**: mỗi cạnh odometry chịu $0.3\cdot\frac{0.01}{0.0325}$, cạnh đóng vòng chịu $0.3\cdot\frac{0.0025}{0.0325}$.
+Sai lệch 0.3 m được **chia theo phương sai**: mỗi cạnh odometry chịu $0.3\cdot\frac{0.01}{0.0325}$, cạnh đóng vòng chịu $0.3\cdot\frac{0.0025}{0.0325}$. Đúng như Mệnh đề 3: $x_3$ dời $-0.3\cdot\frac{0.03}{0.0325}=-0.277$ m.
+
+**Quên pose $x_1$.** Bước 1 ở trên chính là Mệnh đề 2: $H'=\begin{bmatrix}150&-100\\-100&500\end{bmatrix}$.
+
+| Cách bỏ $x_1$ | $\sigma(x_2)$ | $\sigma(x_3)$ |
+|---|---|---|
+| Giữ đủ ba biến | 87.7 mm | 48.0 mm |
+| Schur complement | 87.7 mm | 48.0 mm |
+| Xóa hàng và cột | **74.5 mm** | 47.1 mm |
+
+Cách xóa báo nhỏ hơn sự thật 15 %, chỉ sau một lần quên.
+
+**Bất định dọc 100 bước odometry**, mỗi bước $\sigma=2$ cm, cạnh đóng vòng $\sigma=2$ cm:
+
+| Pose | 25 | 50 | 75 | 100 |
+|---|---|---|---|---|
+| Chưa đóng vòng | 100 mm | 141 mm | 173 mm | 200 mm |
+| Đã đóng vòng | 87 mm | **100 mm** | 88 mm | 20 mm |
 
 **Vòng 3D**, 24 pose, chu vi khoảng 31 m, một cạnh đóng vòng: sai số RMS 700 mm xuống 104 mm, pose cuối 1195 mm xuống 55 mm. $F$ qua từng bước: 5923 → 8.30 → 8.006 → 8.006. Gauss–Newton hội tụ trong 3 bước vì phỏng đoán đầu tốt.
 
@@ -512,7 +587,25 @@ $k$ tốt nhất cho luôn góc lệch yaw. Trung bình theo vành (ring key) kh
 | Huber | $2cs-c^2$ | $c/s$ | $c$: kéo mãi với lực không đổi |
 | Cauchy | $c^2\ln(1+s^2/c^2)$ | $\frac{1}{1+s^2/c^2}$ | $0$: gần như buông |
 
+*Kernel từ đâu ra.* Nếu nhiễu có mật độ $p(s)$ thì $\rho=-2\ln p$. Gauss cho $s^2$. Đuôi hàm mũ $e^{-c|s|}$ cho Huber. Đuôi lũy thừa $(1+s^2/c^2)^{-c^2/2}$ cho Cauchy. Chọn kernel là nói "sai lớn hiếm đến mức nào".
+
+*Vì sao lặp với trọng số $w$ luôn làm giảm hàm mục tiêu.* Cả hai kernel đều **lõm** theo $u=s^2$, nên nằm dưới tiếp tuyến: $\rho(u)\le\rho(u_0)+\rho'(u_0)(u-u_0)$, dấu bằng tại $u_0$. Vế phải chính là bài toán bình phương tối thiểu có trọng số $w=\rho'(u_0)$. Hạ một hàm nằm trên và chạm tại $u_0$ thì hàm bên dưới cũng hạ. ∎
+
 Huber lồi nên ít phụ thuộc phỏng đoán đầu. Cauchy buông được cạnh sai hoàn toàn, nhưng không lồi: phỏng đoán đầu tệ thì có thể buông nhầm cạnh đúng.
+
+**Các vòng đóng tự kiểm tra lẫn nhau.** $\chi^2$ so từng vòng với odometry. Khi odometry đã trôi nhiều, $\Sigma_{path}$ lớn và cổng này cho qua gần như mọi thứ. Hai vòng đóng gần nhau thì đoạn odometry giữa chúng ngắn, nên so chúng **với nhau** chặt hơn nhiều. Vòng $a$ nói $Z_{ij}$, vòng $b$ nói $Z_{kl}$. Đi $i\to j\to l\to k\to i$ phải về đúng chỗ cũ:
+
+$$
+\mathbf e_{ab}=\operatorname{Log}\big(Z_{ij}\,T_{jl}\,Z_{kl}^{-1}\,T_{ki}\big),\qquad \mathbf e_{ab}^\top\Sigma_{ab}^{-1}\mathbf e_{ab}<16.3\ \Rightarrow\ a,b\text{ consistent}
+$$
+
+$T_{jl},T_{ki}$ lấy từ odometry. $\Sigma_{ab}$ cộng dồn từ bốn đoạn theo hai quy tắc, suy ra từ $\operatorname{Exp}(\boldsymbol\delta)\,T=T\operatorname{Exp}(\operatorname{Ad}_{T^{-1}}\boldsymbol\delta)$:
+
+$$
+\Sigma_{AB}=\operatorname{Ad}_{B^{-1}}\Sigma_A\operatorname{Ad}_{B^{-1}}^\top+\Sigma_B,\qquad \Sigma_{A^{-1}}=\operatorname{Ad}_A\Sigma_A\operatorname{Ad}_A^\top
+$$
+
+Vẽ đồ thị mà mỗi đỉnh là một vòng đóng, nối hai đỉnh nếu chúng hợp nhau. **Clique lớn nhất** là tập vòng đóng đáng tin nhất. Ý này có tên Pairwise Consistency Maximization trong tài liệu; ở đây tự cài đặt `[Đề xuất mới - chưa có trong repo gốc]`.
 
 ### 04.4.4. Pseudocode và code
 
@@ -531,6 +624,12 @@ function BRANCH_AND_BOUND(points, window):
     --8<-- "docs/scripts/slam_occupancy_posegraph.py:correlative"
     ```
 
+=== "Tập vòng đóng hợp nhau"
+
+    ```python title="docs/scripts/slam_occupancy_posegraph.py"
+    --8<-- "docs/scripts/slam_occupancy_posegraph.py:consistency"
+    ```
+
 === "Scan Context"
 
     ```python title="docs/scripts/slam_occupancy_posegraph.py"
@@ -543,7 +642,7 @@ function BRANCH_AND_BOUND(points, window):
     --8<-- "docs/scripts/slam_occupancy_posegraph.py:slam"
     ```
 
-**Độ phức tạp**: CSM vét $O(N\,W^2A)$ với $W$ ô mỗi chiều và $A$ góc; branch and bound cùng bậc ở trường hợp tệ nhất, thực tế ít hơn trăm lần. Scan Context $O(N_rN_s^2)$ mỗi cặp. **Thất bại khi** nơi chốn tự giống nhau, hoặc cửa sổ nhỏ hơn mức trôi.
+**Độ phức tạp**: CSM vét $O(N\,W^2A)$ với $W$ ô mỗi chiều và $A$ góc; branch and bound cùng bậc ở trường hợp tệ nhất, thực tế ít hơn trăm lần. Scan Context $O(N_rN_s^2)$ mỗi cặp. Tìm clique lớn nhất là hàm mũ ở trường hợp tệ nhất, nhưng với vài chục vòng đóng thì tức thời. **Thất bại khi** nơi chốn tự giống nhau, hoặc cửa sổ nhỏ hơn mức trôi.
 
 ### 04.4.5. Ví dụ số
 
@@ -575,6 +674,19 @@ CSM tìm đúng vùng, ICP làm mịn.
 - Cauchy với $c$ quá nhỏ buông cả cạnh đúng.
 - $\chi^2$ của cạnh sai là 113 307, so với ngưỡng 16.3: phép kiểm tra trước đã đủ để loại nó.
 
+**Ba vòng sai cùng kể một chuyện.** Dãy kệ giống nhau làm robot nhầm cùng một kiểu ba lần: ba cạnh sai, lệch 5 m, **hợp nhau hoàn toàn**. RMS (tệ nhất) theo mm, 12 lần chạy:
+
+| Nhiễu hướng mỗi bước, vòng đúng / sai | Không kernel | Huber | Cauchy | Tập hợp nhau lớn nhất | Odometry |
+|---|---|---|---|---|---|
+| 0.02 rad, 5 / 3 | 2069 | 161 (299) | **116** (247) | 119 (247) | 431 |
+| 0.05 rad, 3 / 3 | 3336 | 1994 (2204) | 363 (563) | **347** (514) | 990 |
+| 0.15 rad, 3 / 3 | 4004 | 2842 (3465) | 1646 (**4216**) | **982** (1500) | 2805 |
+| 0.02 rad, **2 / 3** | 2584 | 2195 (2349) | **203** (387) | 3774 (3895) | 431 |
+
+- Odometry tốt: Cauchy là đủ, vì cạnh đúng có phần dư nhỏ ngay từ đầu.
+- Odometry tệ: Cauchy có lần buông **cả** cạnh đúng, sai 4.2 m. Tập hợp nhau không phụ thuộc phỏng đoán đầu nên ổn định hơn.
+- Vòng sai **đông hơn** vòng đúng: tập lớn nhất là tập sai. Phải ghép với cổng $\chi^2$ so với odometry. Không phương pháp nào đúng một mình.
+
 Repo A để `ceres_loss_function: None` (`_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml:9`). Plugin Ceres của SLAM Toolbox nhận thêm `HuberLoss` và `CauchyLoss`. Đề xuất cho nhà xưởng nhiều kệ giống nhau: `HuberLoss` `[Đề xuất mới - chưa có trong repo gốc]`.
 
 **Ghép cả hệ.** Phòng của [chương 3](03_lidar_deskew.md#31-ky-hieu-frame-va-tham-so), 2 vòng, odometry sai 2 % quãng đường và 3 % góc:
@@ -591,6 +703,7 @@ Dùng `--pgm` để thấy bằng mắt: bản đồ odometry là hai căn phòn
 
 - **Hạ ngưỡng điểm để "đóng vòng nhiều hơn".** Đóng vòng sai tốn hơn bỏ sót một vòng rất nhiều.
 - **Cửa sổ tìm nhỏ hơn mức trôi.** Repo A tìm ứng viên trong 3 m (`_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml:39`). Trôi 3° trên hành lang 60 m đã là 3.1 m.
+- **Tin vào số đông.** Ba vòng sai giống nhau thắng hai vòng đúng. Nơi có cấu trúc lặp lại cần thêm nguồn khác: mã QR ở đầu mỗi dãy kệ là đủ.
 - **Đặt kernel cho cả cạnh odometry.** Khi có căng thẳng, bộ tối ưu buông odometry thay vì cạnh sai. Chỉ đặt cho cạnh đóng vòng.
 - **Đứng yên vẫn đóng vòng.** So với pose vừa đi qua luôn khớp và không thêm thông tin. Phải bỏ qua các pose gần theo thời gian (`gap` trong code).
 
@@ -733,6 +846,28 @@ $$
 
 Đây chính là Gauss–Newton cho bài toán $\|\boldsymbol\delta_0\|^2_{P^{-1}}+\sum r_i^2/\sigma^2$. Có test xác nhận gradient bằng 0 tại điểm dừng.
 
+*Dự đoán bằng IMU.* Giữa hai vòng quét, mỗi mẫu gyro $\tilde{\boldsymbol\omega}$ (rad/s) và accelerometer $\tilde{\mathbf a}$ (m/s²) đẩy trạng thái đi $\Delta t$. Đặt $\mathbf a=\tilde{\mathbf a}-\mathbf b_a$, $\boldsymbol\omega=\tilde{\boldsymbol\omega}-\mathbf b_g$:
+
+$$
+R^+=R\operatorname{Exp}(\boldsymbol\omega\Delta t),\qquad
+\mathbf v^+=\mathbf v+(R\mathbf a+\mathbf g)\Delta t,\qquad
+\mathbf p^+=\mathbf p+\tfrac12(\mathbf v+\mathbf v^+)\Delta t
+$$
+
+Sai số hướng đặt bên phải, $R_{true}=R\operatorname{Exp}(\delta\boldsymbol\theta)$. Thay vào phương trình vận tốc, giữ bậc nhất và dùng $[\delta\boldsymbol\theta]_\times\mathbf a=-[\mathbf a]_\times\delta\boldsymbol\theta$:
+
+$$
+\boxed{\begin{aligned}
+\delta\boldsymbol\theta^+&=\operatorname{Exp}(-\boldsymbol\omega\Delta t)\,\delta\boldsymbol\theta-J_r(\boldsymbol\omega\Delta t)\,\Delta t\,\delta\mathbf b_g\\
+\delta\mathbf v^+&=\delta\mathbf v-R[\mathbf a]_\times\Delta t\,\delta\boldsymbol\theta-R\,\Delta t\,\delta\mathbf b_a+\Delta t\,\delta\mathbf g\\
+\delta\mathbf p^+&=\delta\mathbf p+\tfrac{\Delta t}2(\delta\mathbf v+\delta\mathbf v^+)
+\end{aligned}}
+$$
+
+Dòng đầu đã có ở [ESKF, mục 03.5](03_estimation_localization.md#eskf). Dòng hai là chỗ nguy hiểm: xe đứng yên có $\lVert\mathbf a\rVert=g$, nên sai hướng 1° lập tức thành gia tốc ma $9.81\sin1°=0.17$ m/s².
+
+*Tightly-coupled nghĩa là gì.* **Loosely**: chạy scan matching trước, được một pose, rồi trộn pose đó với IMU. **Tightly**: từng số dư $r_i$ vào thẳng bộ lọc, IMU là prior. Khác nhau khi hình học thiếu ràng buộc. Trong hành lang, scan matching riêng lẻ không có nghiệm duy nhất, nên cách loosely phải bỏ cả vòng quét hoặc nhận một pose bịa. Cách tightly dùng đủ các hướng đo được, còn hướng dọc hành lang tự động do IMU giữ, vì $H^\top R^{-1}H$ bằng 0 theo hướng đó và công thức trong khung trả về đúng prior.
+
 *Khó khăn 3: xe di chuyển trong lúc quét.* Lan truyền ngược từ IMU đưa từng điểm về cuối vòng quét: cùng ý với [de-skew ở mục 3.5](03_lidar_deskew.md#deskew), nhưng dùng IMU thay cho encoder.
 
 ### 04.5.4. Pseudocode và code
@@ -749,11 +884,19 @@ function LIO_UPDATE(T0, P, points):                      # after IMU propagation
     P <- (I - K H) Pk;  add points to the map
 ```
 
-```python title="docs/scripts/slam_occupancy_posegraph.py"
---8<-- "docs/scripts/slam_occupancy_posegraph.py:iekf"
-```
+=== "EKF lặp"
 
-Code trên là bản rút gọn: 6 trạng thái, biết sẵn điểm nào thuộc mặt nào. Hệ thật phải tìm mặt phẳng gần nhất ở mỗi vòng lặp.
+    ```python title="docs/scripts/slam_occupancy_posegraph.py"
+    --8<-- "docs/scripts/slam_occupancy_posegraph.py:iekf"
+    ```
+
+=== "Dự đoán bằng IMU, 18 biến"
+
+    ```python title="docs/scripts/slam_occupancy_posegraph.py"
+    --8<-- "docs/scripts/slam_occupancy_posegraph.py:imustate"
+    ```
+
+Code EKF lặp là bản rút gọn: 6 trạng thái, biết sẵn điểm nào thuộc mặt nào. Hệ thật phải tìm mặt phẳng gần nhất ở mỗi vòng lặp.
 
 **Độ phức tạp**: `iterated_ekf` $O(m\,n^2+n^3)$ mỗi vòng lặp.
 
@@ -775,6 +918,24 @@ Code trên là bản rút gọn: 6 trạng thái, biết sẵn điểm nào thu�
 | 1200 | 29 ms | 0.57 ms | $3\cdot10^{-12}$ |
 | 3000 | 206 ms | 1.1 ms | $9\cdot10^{-12}$ |
 
+**IMU tự chạy được bao lâu.** Lệch vị trí do sai hướng $\theta$ là $\frac12g\sin\theta\,t^2$:
+
+| Sai hướng | 0.1 s (LiDAR 10 Hz) | 1 s | 10 s |
+|---|---|---|---|
+| 1° | 0.9 mm | 86 mm | **8.6 m** |
+| 0.1° | 0.09 mm | 8.6 mm | 0.86 m |
+
+IMU là cầu nối tuyệt vời giữa hai vòng quét và vô dụng sau vài giây.
+
+**Hành lang, tightly-coupled.** Nhà xưởng ở trên, bỏ hai bức tường đầu. Prior lệch 5 cm mỗi trục, $\sigma=5$ cm:
+
+| | Sai số $(x,y,z)$ sau cập nhật | $\sigma$ tự báo | Trị riêng nhỏ nhất của $H^\top H/m$ |
+|---|---|---|---|
+| Đủ sáu mặt | $(-1.0,-1.0,0.3)$ mm | 1.0, 1.0, 1.0 mm | 0.33 |
+| Hành lang dọc $x$ | $(\mathbf{50},-1.0,0.3)$ mm | **50**, 1.0, 1.0 mm | 0 |
+
+Hướng $x$ giữ nguyên prior và bộ lọc **biết** là mình không biết. Ví dụ này dùng pháp tuyến đúng tuyệt đối. Pháp tuyến ước lượng từ điểm nhiễu tạo ràng buộc giả như ở [mục 03.8.5](03_estimation_localization.md#scan-matching), và tightly-coupled không tự chữa được lỗi đó: vẫn phải kiểm tra trị riêng.
+
 **`slam_toolbox` thật với tham số của repo A.** Robot giả lập đi 2 vòng trong phòng 6 m × 4 m, odometry sai 2 % và 3 %:
 
 | | Vị trí cuối | Hướng cuối | Nút | Cạnh |
@@ -789,6 +950,15 @@ Bản đồ có 639 ô bị chiếm (599 ở dòng cuối), 100 % nằm sát tư
 - 106 nút với 105 cạnh là một **chuỗi**: với tham số của repo A, node **không đóng vòng lần nào**, dù xe đã đi 2 vòng. Tắt `do_loop_closing` vì thế cho đúng cùng kết quả.
 - Lý do: trước khi tìm vòng, Karto lấy các scan nối với scan hiện tại qua đồ thị và nằm trong `loop_search_maximum_distance` (hàm `FindNearLinkedScans`), rồi loại chúng khỏi danh sách ứng viên. Phòng 6 m × 4 m nằm gần trọn trong bán kính 3 m. Giảm còn 1 m thì có thêm 61 cạnh.
 - Bản đồ vẫn đúng vì LiDAR luôn thấy đủ bốn tường: khớp với các scan gần đã giữ được pose. Bán kính 3 m hợp với nơi rộng hơn, không phải với một phòng.
+
+**Chạy lâu hơn thì khác hẳn.** Cùng node, 10 vòng (110 m), odometry cuối lệch 1.6 m và 108°:
+
+| | Vị trí cuối | Hướng cuối | Nút, cạnh | Ô nằm sát tường thật |
+|---|---|---|---|---|
+| Tham số repo A | 75 mm | 1.22° | 527, 526 | 76 % |
+| `loop_search_maximum_distance` 1.0 | **6 mm** | **0.30°** | 500, 2541 | 100 % |
+
+Sau 2 vòng hai cấu hình gần như nhau (12 và 5 mm). Sau 10 vòng, chuỗi không đóng vòng trôi dần và tường bắt đầu dày lên. Đề xuất cho phòng nhỏ: giảm còn 1.0 `[Đề xuất mới - chưa có trong repo gốc]`, mới thử trên robot giả lập.
 
 ### 04.5.6. Bẫy hay gặp
 
@@ -849,6 +1019,32 @@ flowchart TB
 | Ô của bản đồ | Mỗi hạt một lưới | Tỉ số hit/pass | Odds 16 bit | Đám mây điểm |
 | Trong sách | Bản landmark, mục 04.2 | Đã chạy node thật | Chỉ đọc cấu hình | Bản rút gọn, mục 04.5 |
 
+**Theo CPU, tần số và RAM.** Đo trên Xeon 2.8 GHz, một nhân, node C++ của gói RoboStack Humble, LiDAR 360 tia 4.8 Hz. Raspberry Pi chậm hơn vài lần, chưa đo.
+
+| Việc | CPU | RAM | Tần số | Chạy ở đâu |
+|---|---|---|---|---|
+| Vẽ lưới khi đã biết pose, phòng 7 m x 5 m, ô 5 cm | 360 tia x dưới 160 ô, chỉ cộng số nguyên | 14 kB (`int8`) | 5 Hz | ESP32 cũng được (ước lượng, chưa đo) |
+| FastSLAM landmark, 100 hạt | $O(nz)$ | dưới 1 MB | 10 Hz | Raspberry Pi |
+| RBPF lưới, 30 hạt, 50 m x 50 m, ô 5 cm | Scan matching cho từng hạt | 30 MB (`int8`) đến 120 MB (`float32`) | 1-5 Hz | PC |
+| SLAM Toolbox, repo A, 2 vòng | **4.3 %** một nhân | 49 MB, phần riêng 17 MB | 4.8 Hz | Raspberry Pi 4, PC |
+| SLAM Toolbox, 10 vòng, 527 nút | 3.7 % | 59 MB, tăng **25 kB mỗi nút** | 4.8 Hz | như trên |
+| Như trên, bật đóng vòng bán kính 1 m, 2541 cạnh | **13 %** | 61 MB | 4.8 Hz | như trên |
+| Tối ưu pose graph 1000 nút, 50 vòng | 0.07 s mỗi bước (Python, thưa) | 3295 khối $6\times6$: 0.9 MB (`float64`) | khi đóng vòng | PC |
+| [AMCL](04_amcl.md#461-o-phuc-tap) 500 đến 2000 hạt | 1.5 % đến 3.3 % | [mục 03.10](03_estimation_localization.md#choose) | theo quãng đường | Raspberry Pi, PC |
+| Cập nhật kiểu FAST-LIO, 1200 điểm, 18 biến | 0.6 ms mỗi vòng lặp cho độ lợi (Python), **chưa kể** tìm mặt phẳng | bản đồ điểm 3D | 10 Hz | PC, Jetson; chưa chạy hệ thật |
+
+**Theo môi trường thực tế:**
+
+| Môi trường | Rủi ro chính | Cấu hình nên bắt đầu |
+|---|---|---|
+| Một phòng, văn phòng nhỏ | Không đóng vòng lần nào | SLAM Toolbox, `loop_search_maximum_distance` 1 m |
+| Hành lang dài | Trượt dọc, bản đồ ngắn lại | Odometry đã hiệu chỉnh, giảm tốc, quay lại đầu hành lang để đóng vòng |
+| Kho nhiều kệ giống nhau | Đóng vòng sai hàng loạt | Kernel Huber hoặc Cauchy, ngưỡng điểm cao, mã QR đầu dãy |
+| Đông người lúc vẽ | Bóng ma | Vẽ ngoài giờ; nếu không được thì chọn hệ cộng log-odds có kẹp |
+| Vài nghìn m², nhiều tầng | Đồ thị và RAM lớn | Chia bản đồ theo khu, chế độ chỉ định vị khi vận hành |
+| Ngoài trời, dốc, gồ ghề | Mặt quét 2D cắt xuống đất | LiDAR 3D và IMU |
+| Kính, inox, vật đen | Mất tia, tường ma | Dán băng che lúc vẽ, thêm vùng cấm bằng tay |
+
 ### 04.6.4. Quy trình chọn
 
 ```text
@@ -883,6 +1079,12 @@ Tỉ lệ sai 3 %, đều và không méo: gần như chắc là bán kính bán
 <summary markdown="span">2. Khi nào nên dùng bộ lọc hạt thay vì đồ thị?</summary>
 
 Khi cần nhiều giả thuyết cùng lúc và khu vực nhỏ, ví dụ định vị toàn cục trên bản đồ có sẵn: đó là AMCL. Để **vẽ** bản đồ có vòng lớn thì dùng đồ thị.
+</details>
+
+<details markdown="1">
+<summary markdown="span">3. Robot tuần tra 8 giờ, mỗi 0.2 m một nút, 0.3 m/s. Có để SLAM Toolbox chạy ở chế độ vẽ cả ngày không?</summary>
+
+$0.3\cdot28\,800/0.2=43\,200$ nút. Với 25 kB mỗi nút là khoảng 1.1 GB, và bản đồ còn bị sửa liên tục. Vẽ xong thì lưu, rồi chạy AMCL hoặc chế độ định vị.
 </details>
 
 ## Nguồn

@@ -1,17 +1,18 @@
 # 03. Ước lượng trạng thái và định vị
 
-Không cảm biến nào cho biết thẳng robot đang ở đâu. Encoder trượt, gyro trôi, accelerometer lẫn gia tốc của xe, LiDAR chỉ thấy tường. Chương này xây bộ công cụ để gộp chúng: bộ lọc Kalman và các biến thể, bộ lọc hướng IMU, sai số tích phân và ghép vòng quét (scan matching).
+Không cảm biến nào cho biết thẳng robot đang ở đâu. Encoder trượt, gyro trôi, accelerometer lẫn gia tốc của xe, LiDAR chỉ thấy tường. Chương này xây bộ công cụ để gộp chúng: bộ lọc Kalman và các biến thể, bộ lọc hướng IMU, sai số tích phân, ghép vòng quét (scan matching) và bộ lọc hạt để định vị trên bản đồ.
 
 !!! info "Mức kiểm chứng"
-    - **Đã chạy**: mọi con số lấy từ [`estimation_ekf2d.py`](../scripts/estimation_ekf2d.py), với 27 test trong [`test_estimation_ekf2d.py`](../scripts/test_estimation_ekf2d.py).
+    - **Đã chạy**: mọi con số lấy từ [`estimation_ekf2d.py`](../scripts/estimation_ekf2d.py), với 27 test trong [`test_estimation_ekf2d.py`](../scripts/test_estimation_ekf2d.py); mục 03.9 lấy từ [`particle_filter_mcl.py`](../scripts/particle_filter_mcl.py), với 26 test trong [`test_particle_filter_mcl.py`](../scripts/test_particle_filter_mcl.py).
     - **Đã chạy với phần mềm thật**: node `ekf_node` của `robot_localization` 3.5.5 (gói Humble của RoboStack, không phải Ubuntu 22.04) với đúng file `ekf.yaml` in ở mục 03.7; Madgwick và Mahony so với thư viện `ahrs`; ICP và GICP so với `small_gicp`; accelerometer đọc từ mô hình MuJoCo của repo B.
     - **Mô phỏng, không phải robot thật**: quỹ đạo, nhiễu encoder, nhiễu và bias IMU là giá trị giả định, ghi rõ ở từng mục.
-    - **Ước lượng, chưa đo**: thời gian chạy trên vi điều khiển ở mục 03.9. Chưa có IMU thật nào được dùng.
+    - **Ước lượng, chưa đo**: thời gian chạy trên vi điều khiển ở mục 03.10. Chưa có IMU thật nào được dùng.
 
 ```bash
 pip install numpy pytest
 python3 docs/scripts/estimation_ekf2d.py          # khoảng 40 giây trên máy 4 nhân
-python3 -m pytest -q docs/scripts/test_estimation_ekf2d.py   # phần cần ROS 2 tự bỏ qua nếu thiếu
+python3 docs/scripts/particle_filter_mcl.py       # mục 03.9, khoảng 80 giây
+python3 -m pytest -q docs/scripts/test_estimation_ekf2d.py docs/scripts/test_particle_filter_mcl.py   # phần cần ROS 2 tự bỏ qua nếu thiếu
 ```
 
 **Phần kế thừa, không viết lại ở đây:**
@@ -22,7 +23,7 @@ python3 -m pytest -q docs/scripts/test_estimation_ekf2d.py   # phần cần ROS 
 | [Odometry, mục 1.4](01_diff_drive_odometry.md#14-lan-truyen-covariance) | $P\leftarrow FPF^\top+GQG^\top$ cho $(x,y,\theta)$ | Chứng minh tổng quát, khi nào tuyến tính hóa sai |
 | [Odometry, mục 1.5](01_diff_drive_odometry.md#calibration) | Hiệu chỉnh $r$, $L$ | Ước lượng sai số tỉ lệ ngay khi chạy |
 | [LiDAR, mục 3.5](03_lidar_deskew.md#deskew) | Khử méo vòng quét | Vòng quét đã khử méo là đầu vào của scan matching |
-| [AMCL, mục 4.3.1](04_amcl.md#431-tu-bo-loc-bayes-en-bo-loc-hat) | Công thức Bayes đệ quy, bộ lọc hạt | Nhánh Gauss của cùng công thức đó |
+| [AMCL, mục 4.3.1](04_amcl.md#431-tu-bo-loc-bayes-en-bo-loc-hat) | Công thức Bayes đệ quy, bộ lọc hạt, KLD, likelihood field, phục hồi | Nhánh Gauss của cùng công thức; [mục 03.9](#mcl) chứng minh vì sao hạt cần nhiều, beam model, resample ít phương sai, điều kiện để phục hồi được |
 | [Kiến trúc, mục 01.5](01_architecture_dds_tf2.md#geometry) | $\exp$, $\log$ trên $SO(3)$, quaternion | Dùng để viết ESKF |
 
 **Ký hiệu chung** (đơn vị SI):
@@ -363,7 +364,7 @@ every dt = 20 ms:
     --8<-- "docs/scripts/estimation_ekf2d.py:simulate"
     ```
 
-**Độ phức tạp**: khoảng 2000 phép nhân mỗi chu kỳ với $n=7$, $m=3$ (mục 03.9).
+**Độ phức tạp**: khoảng 2000 phép nhân mỗi chu kỳ với $n=7$, $m=3$ (mục 03.10).
 
 | Tham số | Giá trị | Cách chọn |
 |---|---|---|
@@ -1165,13 +1166,370 @@ Hướng xoay. Mọi pháp tuyến đi qua tâm nên $\mathbf n\cdot\partial\mat
 Không. Trong hành lang, trượt dọc bất kỳ đoạn nào cũng cho tổng bằng 0. Tổng sai số nhỏ chỉ nói "khít", không nói "duy nhất".
 </details>
 
-## 03.9. Chọn bộ lọc theo CPU, MCU, tần số và RAM {#choose}
+## 03.9. Particle Filter và Monte Carlo Localization {#mcl}
+
+[Chương 4. AMCL](04_amcl.md) đã có: công thức cập nhật hạt, mô hình chuyển động, likelihood field, công thức KLD, cách `nav2_amcl` tính trọng số và phục hồi, bảng chỉnh tham số. Mục này **không lặp lại** mà trả lời các câu hỏi phía sau: vì sao cần nhiều hạt đến thế, resample kiểu nào, khi nào nên dùng beam model, và vì sao cơ chế phục hồi chuẩn hay thất bại. Phần code là `[Đề xuất mới - chưa có trong repo gốc]`.
 
 ### 03.9.1. Tại sao cần
 
-Chọn thừa thì ESP32 lỡ nhịp PID 50 Hz. Chọn thiếu thì robot xoay lệch mà không biết.
+Đặt robot vào giữa hai căn phòng giống nhau. Vị trí có **hai** đỉnh xác suất. Mọi bộ lọc Kalman ở trên chỉ có một $\hat{\mathbf x}$, nên hoặc chọn bừa một phòng, hoặc báo nó đang đứng trong tường ở giữa. Bộ lọc hạt giữ cả hai đỉnh và chờ thêm bằng chứng.
+
+Giá phải trả là số hạt. Chọn sai số hạt, sai kiểu resample hay sai cơ chế phục hồi thì robot lạc mà vẫn báo rất tự tin.
 
 ### 03.9.2. Mental model
+
+Thả 2000 người bịt mắt vào tòa nhà, mỗi người cầm bản đồ và **tin** mình ở một chỗ. Mỗi lần robot đi, tất cả cùng bước (có lảo đảo). Mỗi lần LiDAR đo, ai thấy số đo khớp bản đồ thì được nhân bản, ai không khớp thì bị loại.
+
+- **Suy thoái** (degeneracy): không loại ai, cuối cùng chỉ một người có lý.
+- **Nghèo mẫu** (impoverishment): loại quá tay, còn 2000 bản sao của một người.
+- **Kidnapped**: robot bị bế sang phòng khác, nhưng ở đó không có ai để nhân bản.
+
+```mermaid
+flowchart LR
+    A["Dời hạt<br/>proposal q"] --> B["Nhân trọng số<br/>p(z | x)"]
+    B --> C{"N_eff < n/2 ?"}
+    C -- "không" --> A
+    C -- "có" --> D["Resample<br/>systematic"]
+    B --> E{"Trọng số trung bình<br/>tụt so với trước?"}
+    E -- "có" --> F["Bơm hạt ngẫu nhiên<br/>tỉ lệ p có chặn trên"]
+    F --> D
+    D --> A
+```
+
+### 03.9.3. Giải phẫu
+
+**Bước 1. Importance sampling.** Cần kỳ vọng theo phân phối đích $\pi(\mathbf x)$ nhưng chỉ lấy mẫu được từ $q(\mathbf x)$. Nhân và chia cho $q$:
+
+$$
+E_\pi[f]=\int f(\mathbf x)\,\frac{\pi(\mathbf x)}{q(\mathbf x)}\,q(\mathbf x)\,d\mathbf x
+\approx\sum_{i=1}^{n}W_i\,f(\mathbf x_i),\qquad
+w_i=\frac{\pi(\mathbf x_i)}{q(\mathbf x_i)},\quad W_i=\frac{w_i}{\sum_jw_j}
+$$
+
+- $\mathbf x_i\sim q$ là hạt, $w_i$ trọng số thô, $W_i$ trọng số chuẩn hóa. Hằng số của $\pi$ triệt tiêu khi chia tổng, nên không cần biết $\eta$ của công thức Bayes.
+- Điều kiện: $q>0$ ở mọi nơi $\pi>0$. Chỗ không có hạt thì trọng số nào cũng vô nghĩa. Đây là toàn bộ bài toán kidnapped.
+
+**Bước 2. Số hạt hiệu dụng.** Coi $f(\mathbf x_i)$ là các biến độc lập phương sai $s^2$, không tương quan với trọng số. Khi đó $\operatorname{var}(\sum W_if_i)=s^2\sum W_i^2$. Trung bình của $N$ mẫu đều có phương sai $s^2/N$. Cho hai vế bằng nhau:
+
+$$
+\boxed{N_{eff}=\frac1{\sum_iW_i^2}}\qquad\qquad\frac{N_{eff}}n\ \xrightarrow{\ n\to\infty\ }\ \frac{(E_q[w])^2}{E_q[w^2]}
+$$
+
+$N_{eff}=n$ khi trọng số bằng nhau, $N_{eff}=1$ khi một hạt chiếm hết.
+
+**Mệnh đề 1 (vì sao hạt chỉ hợp với ít biến).** Hạt rải theo $\mathcal N(\mathbf 0,\sigma_p^2I_d)$, phép đo có likelihood $\exp\!\big(-\lVert\mathbf z-\mathbf x\rVert^2/2\sigma_m^2\big)$. Đặt $\rho=\sigma_p/\sigma_m$ và $\delta=\lVert\mathbf z\rVert/\sigma_m$. Khi đó
+
+$$
+\boxed{\frac{N_{eff}}n\to\Big(\frac{\sqrt{1+2\rho^2}}{1+\rho^2}\Big)^{d}\exp\!\Big[-\delta^2\Big(\frac1{1+\rho^2}-\frac1{1+2\rho^2}\Big)\Big]}
+\ \approx\ \Big(\frac{\sqrt2}{\rho}\Big)^d\quad(\rho\gg1,\ \delta=0)
+$$
+
+*Chứng minh.* Đo mọi độ dài theo đơn vị $\sigma_m$, nên hạt có độ lệch chuẩn $\rho$. Với một chiều, hoàn thành bình phương trong tích phân Gauss cho
+
+$$
+E\big[e^{-s(z-x)^2}\big]=\frac1{\sqrt{1+2s\rho^2}}\exp\!\Big(-\frac{s\,z^2}{1+2s\rho^2}\Big)
+$$
+
+Lấy $s=\frac12$ được $E[w]$, lấy $s=1$ được $E[w^2]$. Chia $(E[w])^2$ cho $E[w^2]$. Các chiều độc lập nên kết quả nhân với nhau, $z^2$ cộng thành $\delta^2$. ∎
+
+Hệ quả: mỗi chiều thêm vào nhân số hạt cần thiết với cùng một hệ số $\rho/\sqrt2$. Phép đo càng **chính xác** ($\rho$ lớn), càng cần **nhiều** hạt. Đó là lý do AMCL cố ý dùng `sigma_hit` lớn hơn nhiễu LiDAR nhiều lần.
+
+**Mệnh đề 2 (suy thoái là tất yếu).** Không resample thì phương sai của trọng số thô, lấy trung bình theo cả phép đo, không bao giờ giảm theo thời gian.
+*Chứng minh.* Viết $w_t=w_{t-1}\,r_t$ với $r_t=\dfrac{p(\mathbf z_t\mid\mathbf x_t)}{p(\mathbf z_t\mid\mathbf z_{1:t-1})}$. Cho trước quá khứ, $\mathbf z_t\sim p(\mathbf z_t\mid\mathbf z_{1:t-1})$ nên
+$E[r_t]=\iint p(\mathbf x_t\mid\mathbf x_{t-1})\,p(\mathbf z_t\mid\mathbf x_t)\,d\mathbf z_t\,d\mathbf x_t=1$. Gọi quá khứ là $\mathcal F_{t-1}$. Do đó $E[w_t\mid\mathcal F_{t-1}]=w_{t-1}$, và theo công thức phương sai toàn phần $\operatorname{var}w_t=\operatorname{var}w_{t-1}+E[\operatorname{var}(w_t\mid\mathcal F_{t-1})]\ge\operatorname{var}w_{t-1}$. ∎
+
+**Bước 3. Chọn proposal tốt hơn.** Tổng quát, $w_t=w_{t-1}\dfrac{p(\mathbf z_t\mid\mathbf x_t)\,p(\mathbf x_t\mid\mathbf x_{t-1})}{q(\mathbf x_t\mid\mathbf x_{t-1},\mathbf z_t)}$.
+
+**Mệnh đề 3.** Proposal $q=p(\mathbf x_t\mid\mathbf x_{t-1},\mathbf z_t)$ làm trọng số không phụ thuộc vào mẫu rút được, tức phương sai thêm vào bằng 0.
+*Chứng minh.* Theo Bayes, $p(\mathbf z_t\mid\mathbf x_t)\,p(\mathbf x_t\mid\mathbf x_{t-1})=p(\mathbf x_t\mid\mathbf x_{t-1},\mathbf z_t)\,p(\mathbf z_t\mid\mathbf x_{t-1})$. Chia cho $q$ còn $w_t=w_{t-1}\,p(\mathbf z_t\mid\mathbf x_{t-1})$, không chứa $\mathbf x_t$. ∎
+
+MCL dùng $q=p(\mathbf x_t\mid\mathbf x_{t-1},\mathbf u_t)$ vì dễ lấy mẫu. FastSLAM 2.0 và GMapping xấp xỉ proposal tối ưu bằng scan matching, nhờ đó chỉ cần vài chục hạt ([mục 04.2](04_slam_mapping.md#filter-slam)).
+
+**Bước 4. Resample.** Xếp các trọng số thành đoạn thẳng dài 1, hạt $i$ chiếm đoạn dài $W_i$. Ném $n$ số $u_m\in[0,1)$, số rơi vào đoạn nào thì chép hạt đó. $N_i$ là số bản sao của hạt $i$. Mọi cách đều phải **không chệch**: $E[N_i]=nW_i$.
+
+| Cách | $u_m$ | $\operatorname{var}N_i$ | Dùng với KLD |
+|---|---|---|---|
+| Multinomial | $n$ số ngẫu nhiên độc lập | $nW_i(1-W_i)$ | Được |
+| Systematic | $\frac{r+m}n$, chỉ một số ngẫu nhiên $r$ | $f_i(1-f_i)\le\frac14$, $f_i$ là phần lẻ của $nW_i$ | Không: phải biết $n$ trước |
+| Golden | phần lẻ của $r+0.618\,m$ | Nhỏ, đo ở 03.9.5 | Được |
+
+**Mệnh đề 4.** Systematic không chệch, và $N_i$ chỉ nhận $\lfloor nW_i\rfloor$ hoặc $\lceil nW_i\rceil$.
+*Chứng minh.* Răng lược cách nhau $\frac1n$. Một đoạn dài $W_i$ chứa $nW_i$ khoảng cách như vậy, nên chứa $\lfloor nW_i\rfloor$ hoặc $\lceil nW_i\rceil$ răng. Lược được trượt đều nên mỗi điểm trên đoạn có mật độ răng trung bình $n$, suy ra $E[N_i]=nW_i$. Biến chỉ nhận hai giá trị liền nhau với trung bình như vậy có phương sai $f_i(1-f_i)$. ∎
+
+`nav2_amcl` nhánh Humble dùng multinomial. Bản systematic có sẵn trong `pf.c` nhưng bị chú thích lại, kèm lời giải thích rằng khó ghép với KLD. Dãy golden gỡ được chỗ này: **mọi đoạn đầu** của dãy đều rải đều, nên dừng ở $n$ nào cũng được. Mỗi $u_m$ riêng lẻ vẫn phân bố đều nên vẫn không chệch.
+
+**Mệnh đề 5 (nghèo mẫu).** Robot đứng yên, trọng số bằng nhau, resample multinomial $t$ lần thì trong $n$ hạt ban đầu chỉ còn khoảng $\dfrac{2n}{2+t}$ hạt có con cháu.
+*Chứng minh.* Đi ngược thời gian với $k$ dòng họ. Mỗi cặp trùng cha với xác suất $\frac1n$, nên mỗi thế hệ mất khoảng $\binom k2\frac1n\approx\frac{k^2}{2n}$ dòng. Giải $\frac{dk}{dt}=-\frac{k^2}{2n}$ với $k(0)=n$ được $\frac1k=\frac1n+\frac t{2n}$. ∎
+
+Với systematic, trọng số bằng nhau thì mỗi hạt được chép đúng một lần: không mất ai. Vì vậy có hai lớp bảo vệ: dùng systematic, và chỉ resample khi $N_{eff}<\frac n2$.
+
+**Bước 5. KLD, phần còn thiếu của chứng minh.** [Mệnh đề 3, chương 4](04_amcl.md#434-resample-va-kld-sampling) dùng hai kết quả có sẵn. Đây là lý do chúng đúng.
+
+- **Vì sao $2n\,\mathrm{KL}\to\chi^2_{k-1}$.** Gọi $\hat p_j=p_j+\delta_j$ là tần suất ở ngăn $j$, $\sum\delta_j=0$. Khai triển $\ln(1+x)\approx x-\frac{x^2}2$:
+
+    $$
+    \mathrm{KL}(\hat p\Vert p)=\sum_j(p_j+\delta_j)\ln\Big(1+\frac{\delta_j}{p_j}\Big)\approx\underbrace{\sum_j\delta_j}_{0}+\frac12\sum_j\frac{\delta_j^2}{p_j}
+    $$
+
+    Đặt $y_j=\sqrt n\,\delta_j/\sqrt{p_j}$. Theo định lý giới hạn trung tâm, $\mathbf y$ là Gauss với hiệp phương sai $I-\sqrt{\mathbf p}\sqrt{\mathbf p}^\top$, một phép chiếu hạng $k-1$. Vậy $2n\,\mathrm{KL}\approx\lVert\mathbf y\rVert^2\sim\chi^2_{k-1}$, và $E[\mathrm{KL}]\approx\frac{k-1}{2n}$.
+
+- **Vì sao lập phương** (Wilson–Hilferty). $X=\chi^2_\nu/\nu$ có trung bình 1, phương sai $\frac2\nu$, moment bậc ba $\frac8{\nu^2}$. Đổi biến $g=X^h$; tới bậc thấp nhất, moment bậc ba của $g$ là
+
+    $$
+    g'^3\frac8{\nu^2}+3g'^2g''\Big(\frac2\nu\Big)^2=\frac{4h^3}{\nu^2}\big(2+3(h-1)\big)
+    $$
+
+    Nó triệt tiêu khi $h=\frac13$: căn bậc ba làm phân phối **hết lệch**, gần như Gauss. Trung bình là $1+\frac12g''\cdot\frac2\nu=1-\frac2{9\nu}$, phương sai $g'^2\cdot\frac2\nu=\frac2{9\nu}$. Lấy phân vị $z$ rồi lập phương trả về đúng công thức trong khung ở chương 4.
+
+KLD chỉ nói đám hạt **biểu diễn** phân phối của chính nó tốt đến đâu. Nó không nói phân phối đó đúng.
+
+**Bước 6. Beam model.** Likelihood field chỉ nhìn điểm cuối tia. Beam model hỏi: từ tư thế này, tia phải dài bao nhiêu? $z^*$ là khoảng cách dò tia trên bản đồ, $z$ là số đo, $z_{max}$ là tầm xa (m). Bốn nguyên nhân tạo ra $z$:
+
+| Nguyên nhân | Mật độ | Từ đâu ra |
+|---|---|---|
+| Trúng tường | $p_{hit}=\eta_h\,\mathcal N(z;z^*,\sigma^2)$ trên $[0,z_{max})$ | Nhiễu đo; $\eta_h$ bù phần Gauss bị cắt |
+| Bị người chắn | $p_{short}=\dfrac{\lambda e^{-\lambda z}}{1-e^{-\lambda z^*}}$ với $z\le z^*$ | Xem dưới |
+| Không có phản hồi | $p_{max}=1$ tại $z=z_{max}$ | Kính, vật đen |
+| Không rõ | $p_{rand}=\frac1{z_{max}}$ | Nhiễu xuyên âm |
+
+$$
+p(z\mid z^*)=w_{hit}\,p_{hit}+w_{short}\,p_{short}+w_{max}\,p_{max}+w_{rand}\,p_{rand},\qquad\sum w=1
+$$
+
+*Vì sao hàm mũ.* Vật cản lạ rải đều với mật độ $\lambda$ (1/m) dọc tia. Gọi $S(z)$ là xác suất tia đi được $z$ mét mà chưa bị chắn. Trong đoạn $dz$ tiếp theo, tỉ lệ $\lambda\,dz$ bị chắn: $dS=-\lambda S\,dz$, nên $S=e^{-\lambda z}$ và mật độ bị chắn tại $z$ là $\lambda e^{-\lambda z}$. Tia chỉ bị chắn trước tường, nên chia cho $1-e^{-\lambda z^*}$.
+
+**Tìm tham số bằng EM.** Có $z_i$, $z_i^*$ đo tại những chỗ biết trước. Không biết tia nào do nguyên nhân nào.
+
+- **E**: xác suất tia $i$ do nguyên nhân $k$: $e_{ik}=\dfrac{w_kp_k(z_i)}{\sum_lw_lp_l(z_i)}$.
+- **M**: cực đại $\sum_{i,k}e_{ik}\ln\big(w_kp_k(z_i)\big)$ với $\sum w=1$:
+
+$$
+w_k=\frac1N\sum_ie_{ik},\qquad
+\sigma^2=\frac{\sum_ie_{i,hit}(z_i-z_i^*)^2}{\sum_ie_{i,hit}},\qquad
+\sum_ie_{i,short}\Big(\frac1\lambda-z_i-\frac{z_i^*}{e^{\lambda z_i^*}-1}\Big)=0
+$$
+
+Phương trình cuối giảm theo $\lambda$ nên giải bằng chia đôi. Công thức quen thuộc $\lambda=\sum e/\sum ez$ bỏ quên số hạng thứ ba, tức quên rằng tia ngắn bị cắt ở $z^*$. Mục 03.9.5 cho thấy nó sai hơn hai lần.
+
+**Bước 7. Các tia không độc lập.** Nhân 60 xác suất là giả định 60 nhân chứng không quen nhau. Thực tế chúng cùng sai: bản đồ lệch 3 cm thì mọi tia chạm bức tường đó đều lệch 3 cm.
+
+**Mệnh đề 6.** $m$ tia đo cùng một đại lượng $x$, mỗi tia nhiễu $\sigma$, tương quan từng đôi là $r$. Log-likelihood đúng của $x$ bằng log-likelihood tính như độc lập **chia cho** $\tau=1+(m-1)r$.
+*Chứng minh.* Hiệp phương sai $C=\sigma^2\big[(1-r)I+r\mathbf 1\mathbf 1^\top\big]$ thỏa $C\mathbf 1=\sigma^2\tau\mathbf 1$, nên $C^{-1}\mathbf 1=\frac1{\sigma^2\tau}\mathbf 1$. Phần phụ thuộc $x$ của $-\frac12(\mathbf z-x\mathbf 1)^\top C^{-1}(\mathbf z-x\mathbf 1)$ là $\frac1{\sigma^2\tau}\big(x\sum z_i-\frac m2x^2\big)$, đúng bằng $\frac1\tau$ lần phần tương ứng khi $r=0$. ∎
+
+Vậy dùng $w=\big(\prod_iq_i\big)^{1/\tau}$. Với $m=60$, tương quan chỉ $0.15$ đã cho $\tau\approx10$: 60 tia đáng giá bằng 6 tia độc lập. Tổng lập phương $1+\sum q_i^3$ của `nav2_amcl` là một cách làm mềm khác, không có nghĩa xác suất.
+
+**Bước 8. Vì sao phục hồi chuẩn đứng yên.** Augmented MCL bơm tỉ lệ $p=\max\big(0,\,1-\frac{w_f}{w_s}\big)$ hạt ngẫu nhiên ([mục 4.3.5](04_amcl.md#435-phuc-hoi-khi-mat-vi-tri)). Mô hình tối giản sau khi robot bị bế đi:
+
+- Tỉ lệ $b$ của đám hạt đang ở chỗ đúng, likelihood $L_1$. Phần còn lại có $L_0$. Đặt $R=L_1/L_0>1$.
+- $w_s$ còn nhớ mức khỏe $L_1$; $w_f$ theo kịp trung bình hiện tại $A=L_0\big(1+b(R-1)\big)$.
+- $\beta$ là xác suất một hạt ngẫu nhiên rơi trúng vùng đúng.
+
+**Mệnh đề 7.** Với $p=1-\nu\dfrac{w_f}{w_s}$, mỗi lần cập nhật cho $\boxed{b'=\nu\,b+p\,\beta}$. Bản chuẩn có $\nu=1$, nên hạt tìm thấy chỗ đúng **không sinh sôi**.
+*Chứng minh.* Trước khi bơm, resample đưa $b$ thành $\dfrac{bR}{1+b(R-1)}$. Phần không bị thay là $1-p=\nu\dfrac A{L_1}=\nu\,\dfrac{1+b(R-1)}R$. Nhân hai số này được $\nu b$. Cộng $p\beta$ từ hạt bơm. ∎
+
+Khi $\nu=1$, tỉ lệ bơm lớn vừa đủ để xóa sạch lợi thế của hạt đúng. $b$ chỉ tăng tuyến tính nhờ $p\beta\approx3\cdot10^{-4}$ mỗi lần. Hai cách sửa:
+
+- **Ngưỡng** $\nu=2$: chỉ bơm khi trung bình tụt quá một nửa, và $b$ gấp đôi mỗi lần.
+- **Chặn trên** $p\le p_{max}$: khi đó $b'\approx(1-p_{max})R\,b$, tăng nếu $\boxed{p_{max}<1-\frac1R}$. Đám hạt ổn định ở $b^*=\dfrac{(1-p_{max})R-1}{R-1}$.
+
+**Bơm bao lâu thì trúng.** Mỗi lần bơm $np$ hạt, xác suất chưa trúng sau $J$ lần là $(1-\beta)^{npJ}\approx e^{-npJ\beta}$. Muốn trúng với xác suất $1-\epsilon$ cần $npJ\ge\dfrac{\ln(1/\epsilon)}\beta$.
+
+### 03.9.4. Pseudocode và code
+
+```text
+function MCL_STEP(particles, log_w, odom change, scan):
+    move every particle with the motion model                    # chapter 4
+    log_w += (1/tau) * sum over rays of ln q                     # step 7
+    avg   <- sum of exp(log_w)                                   # p(z | past), independent of n
+    slow, fast <- two running averages of avg
+    p     <- min(p_max, max(0, 1 - nu * fast / slow))            # step 8
+    if N_eff(log_w) < n/2 or p > 0:
+        particles <- systematic resampling                       # step 4
+        replace a share p by random poses over the free cells
+        log_w <- -ln n
+    pose <- mean of the heaviest cluster
+```
+
+`avg` ở đây là tổng trọng số chuẩn hóa nhân likelihood, nên không phụ thuộc $n$. Nhờ vậy tránh được lỗi $\bar w\propto\frac1n$ của `nav2_amcl` (Mệnh đề 4, chương 4).
+
+=== "Trọng số và resample"
+
+    ```python title="docs/scripts/particle_filter_mcl.py"
+    --8<-- "docs/scripts/particle_filter_mcl.py:ess"
+
+
+    --8<-- "docs/scripts/particle_filter_mcl.py:resample"
+    ```
+
+=== "Beam model và EM"
+
+    ```python title="docs/scripts/particle_filter_mcl.py"
+    --8<-- "docs/scripts/particle_filter_mcl.py:beam"
+    ```
+
+=== "Bộ lọc MCL"
+
+    ```python title="docs/scripts/particle_filter_mcl.py"
+    --8<-- "docs/scripts/particle_filter_mcl.py:mcl"
+    ```
+
+=== "Mô hình phục hồi"
+
+    ```python title="docs/scripts/particle_filter_mcl.py"
+    --8<-- "docs/scripts/particle_filter_mcl.py:injection"
+    ```
+
+**Độ phức tạp** mỗi lần cập nhật với $n$ hạt, $m$ tia. Cột thời gian đo bằng numpy trên Xeon 2.8 GHz, $n=2000$, $m=60$:
+
+| Phần | Bậc | Thời gian |
+|---|---|---|
+| Likelihood field | $O(nm)$, mỗi tia một lần tra bảng | 5.5 ms |
+| Beam model, dò tia | $O(nms)$, $s$ tới 33 lần tra bảng mỗi tia | **146 ms** |
+| Systematic, multinomial | $O(n\log n)$ với `searchsorted`; systematic viết bằng một vòng lặp là $O(n)$ | 0.12 và 0.21 ms |
+| Gom cụm | $O(n\log n)$ | 0.4 ms |
+
+`cast` dò tia bằng **sphere tracing**: tại mỗi điểm, bảng khoảng cách cho biết chắc chắn không có tường trong bán kính $D$, nên nhảy thẳng một đoạn $D$ (trừ lề 1.5 ô) thay vì đi từng ô như Bresenham ở [chương 04](04_slam_mapping.md#occupancy).
+
+| Tham số | Giá trị | Nếu tăng |
+|---|---|---|
+| $\tau$ | 10 | Đám hạt rộng, chịu được người qua lại, kém chính xác khi phòng trống |
+| $\nu$ | 2 | Ít bơm nhầm, nhưng bỏ qua trường hợp trung bình tụt chưa tới một nửa |
+| $p_{max}$ | 0.5 | Tìm nhanh hơn, nhưng quá $1-\frac1R$ là không hồi phục |
+| $\alpha_s$, $\alpha_f$ | 0.001, 0.1 | $\alpha_s$ lớn: quên mức khỏe, ngừng bơm trước khi tìm thấy |
+
+### 03.9.5. Ví dụ số
+
+**a) Năm hạt, tính tay.** $W=(0.02,\ 0.36,\ 0.40,\ 0.18,\ 0.04)$.
+
+1. $\sum W^2=0.0004+0.1296+0.16+0.0324+0.0016=0.324$, nên $N_{eff}=3.09$. Lớn hơn $\frac52$: chưa cần resample.
+2. Nếu vẫn resample systematic với $r=0.5$: răng ở $0.1,0.3,0.5,0.7,0.9$. Tổng dồn là $0.02,0.38,0.78,0.96,1$.
+3. $0.1$ và $0.3$ vào hạt 2; $0.5$ và $0.7$ vào hạt 3; $0.9$ vào hạt 4. $N=(0,2,2,1,0)$.
+4. Kiểm Mệnh đề 4: $nW=(0.1,1.8,2.0,0.9,0.2)$, mỗi $N_i$ là làm tròn lên hoặc xuống. ✓
+
+**b) Số hạt để có 100 hạt hiệu dụng**, công thức Mệnh đề 1, đối chiếu Monte Carlo 400 000 mẫu lệch dưới 10 %:
+
+| Số chiều $d$ | $\rho=1$ | $\rho=3$ | $\rho=10$ |
+|---|---|---|---|
+| 1 | 115 | 229 | 712 |
+| 3 (x, y, yaw) | 154 | 1 210 | 36 200 |
+| 6 (pose 3D) | 237 | 14 600 | **13 triệu** |
+
+Nếu không resample, 1000 hạt bám một vật chuyển động ngẫu nhiên còn $N_{eff}=635,\ 27,\ 12,\ 4,\ 1$ sau 1, 5, 10, 20, 30 bước.
+
+**c) Ba cách resample**, 300 hạt có trọng số rất lệch, 4000 lần thử:
+
+| | $\sum\operatorname{var}N_i$ | Sai số của trung bình | $\lvert N_i-nW_i\rvert$ lớn nhất |
+|---|---|---|---|
+| Multinomial | 298.6 | 0.055 | 11.4 |
+| Systematic | **38.4** | **0.019** | 1.0 |
+| Golden | 62.5 | 0.025 | 1.6 |
+| Golden, dừng ở 211 | 50.1 | 0.029 | 1.7 |
+
+500 hạt đứng yên, số tổ tiên còn lại sau 1, 10, 50, 300 lần multinomial: 314, 79, 20, 4. Công thức $\frac{2n}{2+t}$ cho 333, 83, 19, 3. Systematic: vẫn 500.
+
+**d) Nhìn xuyên tường.** Robot đo được $z=2$ m. Có hai tư thế ứng viên, tham số $w=(0.80,0.10,0.02,0.08)$, $\sigma=0.05$ m, $\lambda=1$, $z_{max}=8$ m:
+
+- **A**: tường ở 2 m. $p=0.80\cdot7.98+0.10\cdot0.157+0.08\cdot0.125=6.41$ /m.
+- **B**: vách ngăn ở 1 m, tường thứ hai ở 2 m. Tia phải dừng ở 1 m nên $p=0.08\cdot0.125=0.010$ /m, thua **641 lần**.
+
+Với likelihood field, điểm cuối của cả A và B đều nằm trên một bức tường: **bằng điểm nhau**. Đây là điểm yếu lớn nhất của nó.
+
+**e) Đổi lại, beam model gồ ghề.** Trượt tư thế từ −0.5 đến 0.5 m, bước 2 mm, 60 tia:
+
+| | Likelihood field | Beam model |
+|---|---|---|
+| Số cực đại địa phương | 23 | 73 |
+| Tổng lên xuống của log-likelihood | 106 | 342 |
+| Vị trí cực đại (đúng là 0) | −24 mm | −4 mm |
+
+Dịch tư thế một chút là một tia trượt qua mép hộp, $z^*$ nhảy cả mét. Muốn không bỏ sót đỉnh đúng, beam model cần hạt dày hơn. Độ lệch −24 mm là nửa ô bản đồ ([mục 4.6.5](04_amcl.md#465-ieu-kien-that-bai)).
+
+**f) EM trên 20 000 tia giả**, bắt đầu từ $w=0.25$ đều, $\sigma=0.2$, $\lambda=1$:
+
+| | $w_{hit},w_{short},w_{max},w_{rand}$ | $\sigma$ | $\lambda$ |
+|---|---|---|---|
+| Thật | 0.75, 0.12, 0.03, 0.10 | 30.0 mm | 0.80 |
+| 5 vòng | 0.748, 0.121, 0.029, 0.101 | 29.7 mm | 0.81 |
+| 50 vòng, bỏ quên phần cắt | 0.750, 0.105, 0.029, 0.115 | 29.8 mm | **1.73** |
+
+**g) Chia cho $\tau$**, hai vòng quanh phòng của [mục 4.6.2](04_amcl.md#462-tham-so-chinh-inh), 2000 hạt, `sigma_hit` 0.1, 6 lần chạy:
+
+| Trọng số | Phòng trống, RMS | 60 % tia bị che, RMS | Lớn nhất |
+|---|---|---|---|
+| Tích, $\tau=1$ | **3.6 mm** | 34.0 mm | 328 mm |
+| Tích, $\tau=10$ | 4.7 mm | 24.8 mm | 228 mm |
+| Tích, $\tau=30$ | 7.2 mm | 22.9 mm | 145 mm |
+| Tổng lập phương của `nav2_amcl` (số của chương 4) | 10.0 mm | **15.7 mm** | 91 mm |
+
+Phòng đúng như bản đồ thì tích có chia $\tau$ chính xác gấp đôi. Đông người thì tổng lập phương vẫn tốt hơn: nó chặn cứng ảnh hưởng của từng tia.
+
+**h) Robot bị bế đi**, kịch bản của mục 4.6.5, 16 lần chạy, $\alpha_s=0.001$, $\alpha_f=0.1$:
+
+| Cơ chế | Tìm lại được | Thời gian giữa | Khi 60 % tia bị che (không bị bế) |
+|---|---|---|---|
+| Tắt | 0/16 | | 24.8 mm |
+| $\nu=1$, không chặn (bản chuẩn) | **1/16** | 46.8 s | 108 mm: bơm nhầm 12 % |
+| $\nu=2$, không chặn | 12/16 | 3.5 s | 24.7 mm |
+| $\nu=1$, $p_{max}=0.5$ | **15/16** | 3.5 s | 85.8 mm: bơm nhầm 8 % |
+| $\nu=2$, $p_{max}=0.5$ | 14/16 | 3.5 s | **24.7 mm** |
+
+Kết quả khớp Mệnh đề 7: bản chuẩn gần như không hồi phục, sửa một dòng thì được. Mô phỏng, một phòng, chưa chạy trên robot thật.
+
+**Thử lại 3.5 s bằng công thức.** Vùng đúng: trong 0.25 m và ±10°. Bản đồ có 34.2 m² ô trống (kể cả dải ngoài tường), nên $\beta=\frac{\pi\cdot0.25^2}{34.2}\cdot\frac{20}{360}=3.2\cdot10^{-4}$.
+
+1. Mỗi lần bơm $2000\cdot0.5=1000$ hạt, trung bình $0.32$ hạt trúng, tức khoảng 3 lần thì trúng.
+2. Từ 1 hạt trong 2000, tăng gấp $\nu=2$ mỗi lần cần khoảng 10 lần; tăng $(1-p_{max})R=10$ lần khi $R=20$ cần 3 đến 4 lần.
+3. Xe quay 0.4 rad/s, LiDAR 4.8 Hz: cứ 0.42 s có một lần cập nhật. Tổng 6 đến 13 lần là **2.5 đến 5.5 s**. ✓
+
+### 03.9.6. Bẫy hay gặp
+
+- **Nhân xác suất trực tiếp.** 60 tia, mỗi tia $0.06$: tích là $10^{-73}$, dưới giới hạn của `float32`. Cộng log rồi trừ giá trị lớn nhất trước khi lấy `exp`.
+- **Resample mỗi vòng dù robot đứng yên.** Mệnh đề 5: 300 lần là còn 4 dòng họ. Kiểm tra $N_{eff}$ hoặc quãng đường trước.
+- **Đặt `sigma_hit` bằng nhiễu LiDAR.** $\rho$ tăng vọt, $N_{eff}$ tụt theo $\rho^3$. Chọn cỡ sai số bản đồ cộng khoảng cách giữa các hạt.
+- **Tin số hạt KLD.** 500 hạt gom ở sai chỗ thì $k$ nhỏ và KLD báo thừa hạt.
+- **Bật `recovery_alpha_*` rồi yên tâm.** Trong `nav2_amcl` có hai lỗi chồng nhau: trung bình phụ thuộc $n$ và $\nu=1$. Repo A đang tắt cả hai (`_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:26-27`), và đó là lựa chọn hợp lý.
+- **Đặt `laser_model_type: beam` và nghĩ là có mật độ chuẩn.** Đọc mã nguồn nhánh Humble (chưa chạy): phần hit có đỉnh $z_{hit}$ chứ không chia $\sigma\sqrt{2\pi}$, phần short không chia $1-e^{-\lambda z^*}$, và các tia vẫn được cộng lập phương. Tham số fit bằng EM ở trên không chép thẳng vào được.
+- **Bơm hạt khi đang chạy nhanh.** Ước lượng có thể nhảy sang cụm khác. Dừng xe, bơm, chờ một cụm chiếm đa số rồi mới đi tiếp.
+
+### 03.9.7. Tự kiểm tra
+
+<details markdown="1">
+<summary markdown="span">1. N_eff = 40 trên 2000 hạt sau một lần đo. Thêm hạt hay sửa gì?</summary>
+
+Tỉ lệ 2 %. Theo Mệnh đề 1 với $d=3$, $(\sqrt2/\rho)^3=0.02$ cho $\rho\approx5.2$: hạt rải rộng gấp 5 lần độ nét của phép đo. Tăng $\tau$ hoặc `sigma_hit`, hoặc cập nhật thường xuyên hơn để hạt chưa kịp tản. Thêm hạt chỉ có lợi tuyến tính.
+</details>
+
+<details markdown="1">
+<summary markdown="span">2. Vì sao systematic có phương sai thấp mà không làm chệch kết quả?</summary>
+
+$E[N_i]=nW_i$ như multinomial, nên trung bình đúng. Phương sai thấp vì các răng lược không độc lập: chúng tránh nhau, không thể cùng rơi vào một hạt nhỏ. Ngẫu nhiên ít hơn, không phải sai hơn.
+</details>
+
+<details markdown="1">
+<summary markdown="span">3. Kho hàng có vách kính. Chọn beam model hay likelihood field?</summary>
+
+Kính cho tia xuyên qua hoặc mất phản hồi. Beam model phạt nặng vì $z>z^*$ chỉ còn $p_{rand}$, trừ khi tăng $w_{rand}$ và $w_{max}$. Likelihood field xem điểm cuối nằm sau kính là lạc, mất điểm một tia. Cách tốt hơn cả hai: vẽ vách kính vào bản đồ như vùng không đáng tin và bỏ các tia hướng vào đó.
+</details>
+
+<details markdown="1">
+<summary markdown="span">4. R = 3 vì phòng nào cũng giống nhau. Chặn p ở 0.7 có hồi phục không?</summary>
+
+Không. $(1-0.7)\cdot3=0.9<1$: hạt đúng giảm dần. Cần $p_{max}<1-\frac13=0.67$; chọn $0.3$ cho $(0.7)\cdot3=2.1$ lần mỗi cập nhật.
+</details>
+
+<details markdown="1">
+<summary markdown="span">5. 60 tia, bản đồ vẽ tay lệch tường vài cm. Chọn τ bao nhiêu?</summary>
+
+Bản đồ lệch làm mọi tia chạm cùng bức tường sai giống nhau, tương quan cao. Với bốn bức tường, coi mỗi tường là một nhân chứng: 4 phép đo độc lập trên 60 tia, $\tau\approx15$. Công thức $1+59r$ cho cùng kết quả khi $r\approx0.24$.
+</details>
+
+## 03.10. Chọn bộ lọc theo CPU, MCU, tần số và RAM {#choose}
+
+### 03.10.1. Tại sao cần
+
+Chọn thừa thì ESP32 lỡ nhịp PID 50 Hz. Chọn thiếu thì robot xoay lệch mà không biết.
+
+### 03.10.2. Mental model
 
 ```mermaid
 flowchart TB
@@ -1182,10 +1540,11 @@ flowchart TB
     E -- "có" --> F["robot_localization<br/>trên PC"]
     E -- "không" --> G["EKF 7 biến, mục 03.3"]
     A -->|"Bánh trượt nhiều"| H["Scan matching<br/>trên PC, 5-10 Hz"]
+    A -->|"Chỗ đứng trên bản đồ có sẵn"| J["AMCL, mục 03.9<br/>trên PC, 5-10 Hz"]
     A -->|"Hướng 3D và vị trí 3D"| I["LiDAR-Inertial, chương 04"]
 ```
 
-### 03.9.3. Giải phẫu
+### 03.10.3. Giải phẫu
 
 Bộ lọc viết thẳng với $n$ biến, $m$ phép đo, Joseph form cần khoảng $2n^3$ phép nhân cho $FPF^\top$ và $2n^3$ cho $APA^\top$, cộng các số hạng có $m$. RAM cho trạng thái và $P$ ở `float32` là $4(n+n^2)$ byte. Thời gian ước lượng:
 
@@ -1205,11 +1564,26 @@ $c$ là số chu kỳ máy cho mỗi phép nhân, kể cả cộng, đọc và g
 | `robot_localization` EKF | 15 | 16 941 | 960 B | 0.7 ms (gói gốc chỉ chạy trên Linux) | 30-100 Hz | Raspberry Pi, PC |
 | UKF 15 biến | 15 | 19 787, cộng 31 lần gọi $f$, $h$ | 960 B | 0.8 ms | 30-100 Hz | PC |
 | [AMCL](04_amcl.md) 2000 hạt | 3 | tỉ lệ với hạt × tia | khoảng 128 kB | không | theo LiDAR, 5-10 Hz | PC |
+| MCL tự viết, 500 hạt, 60 tia, bảng khoảng cách 1 B mỗi ô | 3 | 240 000 (8 mỗi tia) | 8 kB hạt + 14 kB bảng (phòng 7 m x 5 m) | 10 ms | 5 Hz, tải 5 % | ESP32 làm được về lý thuyết, nên để trên PC |
+| Beam model, 2000 hạt, 60 tia | 3 | gấp khoảng 27 lần likelihood field (đo bằng numpy: 146 ms so với 5.5 ms) | như AMCL | không | dưới 5 Hz nếu không tính sẵn bảng dò tia | PC |
 | ICP, GICP, NDT | 3 hoặc 6 | tỉ lệ với số điểm × số vòng lặp | đám điểm | không | 5-20 Hz | PC |
 
 Dùng `double` trên ESP32 thì phải mô phỏng bằng phần mềm, chậm hơn nhiều lần.
 
-### 03.9.4. Đánh đổi
+**Theo môi trường thực tế:**
+
+| Môi trường | Điều hỏng trước | Nên dùng | Tránh |
+|---|---|---|---|
+| Phòng nhỏ, sàn phẳng, bản đồ đúng | Odometry xoay | Gyro + encoder vào EKF, AMCL 500-2000 hạt | Bộ lọc 15 biến đủ 3D |
+| Hành lang dài, ít đặc điểm | Vị trí **dọc** hành lang | EKF tin encoder theo trục dọc, scan matching chỉ theo hướng có ràng buộc | Tin $\sigma$ của ICP |
+| Đông người | Tia bị che | Likelihood field, $\tau$ lớn hoặc tổng lập phương | Tích thuần, beam model chưa fit $w_{short}$ |
+| Phòng giống nhau, phải khởi động ở đâu cũng được | Nhiều đỉnh xác suất | Bộ lọc hạt, mốc QR hoặc AprilTag | Mọi bộ lọc Kalman |
+| Sàn trơn, thảm, skid-steer | Encoder | Gyro cho góc, scan matching cho vị trí, gating | Tin $v,\omega$ từ bánh |
+| Xe tăng tốc mạnh, dốc, gờ | Accelerometer | ESKF có gating | Complementary với $\tau$ nhỏ |
+| Kính, gương, kệ rỗng | Bản đồ và LiDAR | Vẽ vùng cấm tin, thêm camera hoặc siêu âm | Chỉ một LiDAR 2D |
+| Ngoài trời, địa hình 3D | Mô hình 2D | LiDAR-Inertial ([mục 04.5](04_slam_mapping.md#systems)), GNSS | EKF 2D |
+
+### 03.10.4. Đánh đổi
 
 | Bộ lọc | Mạnh | Yếu |
 |---|---|---|
@@ -1217,19 +1591,19 @@ Dùng `double` trên ESP32 thì phải mô phỏng bằng phần mềm, chậm h
 | EKF | Rẻ nhất trong nhóm có hiệp phương sai | Cần Jacobian, hỏng khi bất định lớn |
 | UKF | Không cần Jacobian | Trọng số âm, Cholesky có thể lỗi |
 | ESKF | Đúng cho hướng 3D, sai số luôn nhỏ | Nhiều quy ước dễ nhầm |
-| Hạt | Nhiều giả thuyết | Tốn, chỉ hợp với ít biến |
+| Hạt | Nhiều giả thuyết, mô hình đo bất kỳ | Số hạt nhân với $\rho/\sqrt2$ cho mỗi biến thêm vào |
 
-### 03.9.5. Ví dụ số
+### 03.10.5. Ví dụ số
 
 ESP32 của repo A chạy PID 50 Hz, chu kỳ 20 ms. Thêm EKF 7 biến ở 50 Hz: $2011\cdot10/240\cdot10^6=84$ µs, tải $84\ \mu s\cdot50=0.4$ %. Thêm ESKF hướng ở 200 Hz: $57\ \mu s\cdot200=1.1$ %. Về tính toán, cả hai đều vừa. Nghẽn thật nằm ở thời gian đọc I2C và gửi micro-ROS qua Wi-Fi, chưa đo trong sách.
 
-### 03.9.6. Bẫy hay gặp
+### 03.10.6. Bẫy hay gặp
 
 - **Đặt tần số bộ lọc cao hơn cảm biến.** `frequency: 200` với odometry 30 Hz chỉ phát thêm dự đoán, không thêm thông tin.
 - **Lọc hai lần nối tiếp.** Đưa hướng đã qua Madgwick vào EKF: nhiễu có tương quan theo thời gian, bộ lọc sau tự tin quá mức. Ưu tiên đưa $\omega_z$ thô đã trừ bias.
 - **Chọn theo tên.** UKF không tốt hơn EKF chỉ vì mới hơn. Đo NIS và NEES trên dữ liệu của mình.
 
-### 03.9.7. Tự kiểm tra
+### 03.10.7. Tự kiểm tra
 
 <details markdown="1">
 <summary markdown="span">1. Repo A muốn thêm MPU6050 cho robot chạy sàn phẳng. Chọn gì?</summary>
@@ -1249,6 +1623,7 @@ Mỗi mã QR cho vị trí tuyệt đối và đưa sai số về mức vài mm 
 
 - Repo A: `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:23-61`, `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:95-104`, `_references/esp32-4wd-amr-ros2-humble/buoi/buoi12_van_hanh_va_trinh_bay.md:63`.
 - Repo B: `_references/sorting-robot-sim/models/robot/robot.xml:27,110-111`, `_references/sorting-robot-sim/docs/bao_cao/main.tex:307,441`.
+- `nav2_amcl` nhánh Humble: đọc `src/pf/pf.c` (resample) và `src/sensors/laser/beam_model.cpp`; phần đã chạy của gói này nằm ở [chương 4](04_amcl.md).
 - `robot_localization` 3.5.5 (Humble): chạy `ekf_node`, đọc header và `ukf.yaml`. [Tài liệu cấu hình](https://docs.ros.org/en/rolling/p/robot_localization/configuring_robot_localization.html).
 - Repo D: *ROS 2 Zero to Robot*, bài 09, Pouya Mansournia, [github.com/pouya-mansournia/ros2-zero-to-robot](https://github.com/pouya-mansournia/ros2-zero-to-robot), giấy phép CC BY 4.0. Viết cho ROS 2 Jazzy. Chương này chỉ trích ý ở mục 03.6.6 và 03.7.6 để phản biện, không chép nội dung.
 
@@ -1256,6 +1631,7 @@ Mỗi mã QR cho vị trí tuyệt đối và đưa sai số về mức vài mm 
 
 - S. Madgwick, [An efficient orientation filter for inertial and inertial/magnetic sensor arrays](https://courses.cs.washington.edu/courses/cse466/14au/labs/l4/madgwick_internal_report.pdf), 2010.
 - R. Mahony, T. Hamel, J.-M. Pflimlin, [Nonlinear Complementary Filters on the Special Orthogonal Group](https://hal.archives-ouvertes.fr/hal-00488376), 2008.
+- S. Thrun, W. Burgard, D. Fox, *Probabilistic Robotics*, MIT Press, 2005: nguồn gốc của beam model bốn thành phần, resample ít phương sai và Augmented MCL. Không đọc lại khi viết; mục 03.9 tự dẫn xuất và kiểm tra bằng test. Các Mệnh đề 5 và 7 (dòng họ hạt, ngưỡng phục hồi) và dãy golden ghép với KLD là phần tự làm trong sách.
 - Tài liệu thư viện [`ahrs`](https://ahrs.readthedocs.io/en/latest/filters/madgwick.html), dùng để đối chiếu Madgwick và Mahony.
 
 **Khóa học chạy nền**: [ROS2 Nav2 with SLAM and Navigation](https://www.udemy.com/course/ros2-nav2-stack/) của Edouard Renard. Mới xem trang giới thiệu, không xem video. Phần giới thiệu không nêu các bộ lọc của chương này; khóa học hợp với chương 04 hơn.

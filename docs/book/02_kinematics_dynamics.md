@@ -1262,7 +1262,7 @@ Dạt ngang chỉ có bậc $\epsilon^2$. Trong khe chỉ tiến lùi được 5
 | Vi điều khiển, không có thư viện ma trận | Transpose | Không nghịch đảo ma trận | Chậm: 32 vòng so với 5 |
 | Có vật cản | Planner (MoveIt), IK chỉ là bước con | IK không biết vật cản | |
 
-**Theo CPU, tần số và RAM.** Số phép nhân đếm tay cho tay 5 khớp: mỗi khớp 18 phép cho Rodrigues, 36 cho ghép hai phép biến đổi, 15 cho một cột $\mathbf J$; RNEA khoảng 153 phép mỗi khớp. Cột ESP32 là **ước lượng, chưa đo**, cùng giả định với [mục 03.9](03_estimation_localization.md#choose): 10 chu kỳ máy mỗi phép nhân `float32`, 240 MHz. Cột Python đo trên Xeon 2.8 GHz với code của chương.
+**Theo CPU, tần số và RAM.** Số phép nhân đếm tay cho tay 5 khớp: mỗi khớp 18 phép cho Rodrigues, 36 cho ghép hai phép biến đổi, 15 cho một cột $\mathbf J$; RNEA khoảng 153 phép mỗi khớp. Cột ESP32 là **ước lượng, chưa đo**, cùng giả định với [mục 03.10](03_estimation_localization.md#choose): 10 chu kỳ máy mỗi phép nhân `float32`, 240 MHz. Cột Python đo trên Xeon 2.8 GHz với code của chương.
 
 | Thuật toán | Phép nhân | ESP32 (ước lượng) | Python, đo | RAM `float32` | Tần số hợp lý | Nơi chạy |
 |---|---|---|---|---|---|---|

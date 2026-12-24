@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Chapter 04 (SLAM): log-odds occupancy grid, FastSLAM, pose graph optimization, loop closure, iterated EKF.
 
-Run from the repo root to print every number used in the chapter (about 40 s):
+Run from the repo root to print every number used in the chapter (about 60 s):
     python3 docs/scripts/slam_occupancy_posegraph.py
-    python3 docs/scripts/slam_occupancy_posegraph.py slam        # one section: grid rbpf graph sparse loop context slam lio
+    python3 docs/scripts/slam_occupancy_posegraph.py slam        # one section: grid rbpf graph sparse marginal loop
+                                                                 # agree context slam lio imu
     python3 docs/scripts/slam_occupancy_posegraph.py --pgm DIR   # also write the maps as .pgm images
 Units are SI (m, rad, s). T_ij maps coordinates from frame j to frame i. Twists are [v, w]. Requires numpy.
 """
@@ -19,7 +20,10 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 import ch03_lidar as c3  # noqa: E402
 import ch04_amcl as c4  # noqa: E402
-from se3_quaternion_slerp import exp_se3, hat, inv_se3, log_se3, make_t, matrix_from_rpy  # noqa: E402
+from se3_quaternion_slerp import exp_se3, exp_so3, hat, inv_se3, log_se3, make_t, matrix_from_rpy  # noqa: E402
+
+
+G = 9.81                         # gravity [m/s^2]
 
 
 # --8<-- [start:bresenham]
@@ -251,6 +255,62 @@ def optimize(poses, edges, dof=SE3, method="lm", iters=30, tol=1e-6):
 # --8<-- [end:optimize]
 
 
+# --8<-- [start:marginal]
+def marginalize(H, b, keep):
+    """Gaussian x with H x = b (information form): the same form for x[keep], the rest integrated out."""
+    drop = np.setdiff1d(np.arange(len(b)), keep)
+    G = np.linalg.solve(H[np.ix_(drop, drop)], H[np.ix_(drop, keep)]).T
+    return H[np.ix_(keep, keep)] - G @ H[np.ix_(drop, keep)], b[keep] - G @ b[drop]
+
+
+def chain_sigma(sigmas, loop=None):
+    """1 sigma of every position on a line of odometry steps; loop: sigma of an edge from the last one to 0."""
+    s = np.cumsum(np.square(sigmas))
+    return np.sqrt(s if loop is None else s - s**2 / (s[-1] + loop**2))
+# --8<-- [end:marginal]
+
+
+# --8<-- [start:consistency]
+def chain(a, b):
+    """Compose two uncertain transforms (T, 6x6 covariance on the right tangent space)."""
+    A = adjoint(inv_se3(b[0]))
+    return a[0] @ b[0], A @ a[1] @ A.T + b[1]
+
+
+def reverse(a):
+    A = adjoint(a[0])
+    return inv_se3(a[0]), A @ a[1] @ A.T
+
+
+def loop_distance(a, b, path, dof=SE2):
+    """Squared Mahalanobis error of the cycle i -> j (loop a), j -> l (path), l -> k (loop b), k -> i (path)."""
+    (i, j, za), (k, l, zb) = a, b
+    T, S = chain(chain(chain(za, path(j, l)), reverse(zb)), path(k, i))
+    e = log_se3(T)[dof]
+    return float(e @ np.linalg.solve(S[np.ix_(dof, dof)], e))
+
+
+def largest_consistent(loops, path, gate=16.3):
+    """Indices of the largest set of loops that agree pairwise (exact search, fine for some tens of loops)."""
+    ok = [{b for b in range(len(loops)) if b != a and loop_distance(loops[a], loops[b], path) < gate}
+          for a in range(len(loops))]
+    best = []
+
+    def grow(chosen, left):                          # Bron-Kerbosch without pivoting
+        nonlocal best
+        if len(chosen) > len(best):
+            best = chosen
+        for v in sorted(left):
+            if len(chosen) + len(left) <= len(best):
+                return
+            grow(chosen + [v], left & ok[v])
+            left = left - {v}
+
+    grow([], set(range(len(loops))))
+    return best
+# --8<-- [end:consistency]
+
+
 # --8<-- [start:correlative]
 class Correlative:
     """Exhaustive scan matching against a smeared raster, made fast by branch and bound."""
@@ -370,6 +430,25 @@ def planar(p):
 
 def pose2(T):
     return np.array([T[0, 3], T[1, 3], math.atan2(T[1, 0], T[0, 0])])
+
+
+# --8<-- [start:imustate]
+def imu_step(state, gyro, acc, dt):
+    """One IMU step of state (R, p, v, bg, ba, g) and F: d(error next) / d(error).
+
+    Error order: theta (right, body frame), p, v, bg, ba, g. Gyro rad/s, accelerometer m/s^2.
+    """
+    R, p, v, bg, ba, g = state
+    w, a = (gyro - bg) * dt, acc - ba
+    dv, F = (R @ a + g) * dt, np.eye(18)
+    W = hat(w)
+    F[0:3, 0:3] = exp_so3(-w)
+    F[0:3, 9:12] = -dt * (np.eye(3) - W / 2 + W @ W / 6)                                # right Jacobian, small |w|
+    F[6:9, 0:3], F[6:9, 12:15], F[6:9, 15:18] = -R @ hat(a) * dt, -R * dt, np.eye(3) * dt
+    F[3:6] += F[6:9] * dt / 2                        # p moves with the mean of the old and new velocity
+    F[3:6, 6:9] = np.eye(3) * dt
+    return (R @ exp_so3(w), p + v * dt + dv * dt / 2, v + dv, bg, ba, g), F
+# --8<-- [end:imustate]
 
 
 # --8<-- [start:iekf]
@@ -645,6 +724,72 @@ def show_loop(seeds=12):
         print(f"  chi^2 of the false edge against {name}: {float(e[SE2] @ edges[-1][3] @ e[SE2]):.0f} (3 dof, 99.9 % = 16.3)")
 
 
+def show_marginal():
+    print("04.3 marginalization on the 4-pose example, x0 = 0 fixed")
+    H, b = np.array([[200.0, -100, 0], [-100, 200, -100], [0, -100, 500]]), np.array([0.0, -10, 1230])
+    x, P = np.linalg.solve(H, b), np.linalg.inv(H)
+    Hm, bm = marginalize(H, b, [1, 2])
+    print(f"  all: x = {x.round(4)}, sigma = {np.sqrt(np.diag(P)).round(4)}")
+    print(f"  x1 integrated out: H = {Hm.tolist()}, x = {np.linalg.solve(Hm, bm).round(4)}, "
+          f"sigma = {np.sqrt(np.diag(np.linalg.inv(Hm))).round(4)}")
+    C = np.linalg.inv(H[1:, 1:])
+    print(f"  x1 row and column just deleted: sigma = {np.sqrt(np.diag(C)).round(4)}")
+    print("04.3 uncertainty along 100 odometry steps of sigma 2 cm")
+    free, closed = chain_sigma([0.02] * 100), chain_sigma([0.02] * 100, loop=0.02)
+    print("  step 25, 50, 75, 100: without loop "
+          + ", ".join(f"{1e3 * free[k - 1]:.0f}" for k in (25, 50, 75, 100)) + " mm; with loop "
+          + ", ".join(f"{1e3 * closed[k - 1]:.0f}" for k in (25, 50, 75, 100)) + " mm")
+
+
+def lift(sigma):
+    """6x6 covariance of a planar transform from its (x, y, yaw) sigmas."""
+    cov = 1e-12 * np.eye(6)
+    cov[np.ix_(SE2, SE2)] += np.diag(np.square(sigma))
+    return cov
+
+
+def false_set_run(args):
+    """rms error with no kernel, Huber, Cauchy, largest consistent set, odometry; kept true and false loops."""
+    seed, yaw_noise, n_true, n_false = args
+    rng, truth = np.random.default_rng(seed), square_graph(0, false=False)[0]
+    rel = lambda i, j: planar(c3.compose(c3.invert(truth[i]), truth[j]))                    # noqa: E731
+    odo, loop = np.array([0.03, 0.03, yaw_noise]), np.array([0.03, 0.03, 0.02])
+    poses, steps = [np.eye(4)], []
+    for i in range(40):
+        steps.append((i, i + 1, rel(i, i + 1) @ planar(rng.normal(0, odo)), np.diag(1 / odo**2), None))
+        poses.append(poses[-1] @ steps[-1][2])
+    loops = [(i, i + 20, rel(i, i + 20) @ planar(rng.normal(0, loop))) for i in (0, 4, 8, 12, 16)[:n_true]]
+    loops += [(i, i + 25, planar(rng.normal(0, loop))) for i in (1, 6, 11)[:n_false]]       # really 5 m apart
+
+    def path(i, j):
+        if i > j:
+            return reverse(path(j, i))
+        x = (np.eye(4), np.zeros((6, 6)))
+        for k in range(i, j):
+            x = chain(x, (steps[k][2], lift(odo)))
+        return x
+
+    def solve(chosen, kernel):
+        edges = steps + [(*e, np.diag(1 / loop**2), kernel) for e in chosen]
+        return position_rms(optimize(poses, edges, SE2, iters=80)[0], truth)
+
+    keep = largest_consistent([(i, j, (Z, lift(loop))) for i, j, Z in loops], path)
+    return [solve(loops, k) for k in (None, ("huber", 1.345), ("cauchy", 2.385))] + [
+        solve([loops[k] for k in keep], None), position_rms(poses, truth),
+        sum(k < n_true for k in keep), sum(k >= n_true for k in keep)]
+
+
+def show_agree(seeds=12):
+    print("04.4 false loops that agree with each other (a row of equal shelves), square, 2 laps")
+    with ProcessPoolExecutor() as pool:
+        for case in ((0.02, 5, 3), (0.05, 3, 3), (0.15, 3, 3), (0.02, 2, 3)):
+            r = np.array(list(pool.map(false_set_run, [(s, *case) for s in range(seeds)])))
+            cell = [f"{name} {1e3 * r[:, k].mean():.0f} ({1e3 * r[:, k].max():.0f})"
+                    for k, name in enumerate(("no kernel", "Huber", "Cauchy", "consistent set", "odometry"))]
+            print(f"  yaw noise {case[0]} rad per step, {case[1]} true, {case[2]} false: rms (worst) mm: " + ", ".join(cell)
+                  + f"; kept {r[:, 5].mean():.1f} true, {r[:, 6].mean():.1f} false")
+
+
 def city(seed):
     """Fake 3D scan world: 160 vertical columns, 1 to 15 m high, no occlusion."""
     rng = np.random.default_rng(seed)
@@ -758,8 +903,36 @@ def show_lio():
               f"largest difference {np.abs(K1 - K2).max():.0e}")
 
 
-SECTIONS = dict(grid=show_grid, rbpf=show_rbpf, graph=show_graph, sparse=show_sparse, loop=show_loop,
-                context=show_context, slam=show_slam, lio=show_lio)
+def show_imu():
+    print("04.5 IMU between two scans")
+    for tilt, t in ((1.0, 0.1), (1.0, 1.0), (1.0, 10.0), (0.1, 1.0)):
+        print(f"  tilt error {tilt} deg, {t:4.1f} s: horizontal error {0.5 * G * math.sin(math.radians(tilt)) * t ** 2 * 1e3:8.1f} mm")
+    x = (np.eye(3), np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3), np.array([0, 0, -G]))
+    P = np.diag(np.repeat(np.square([math.radians(0.5), 0.01, 0.02, math.radians(0.05), 0.05, 0.01]), 3))
+    Q = np.zeros((18, 18))
+    Q[0:3, 0:3], Q[6:9, 6:9] = np.eye(3) * (0.003 * 0.005) ** 2, np.eye(3) * (0.05 * 0.005) ** 2
+    for k in range(1, 201):                          # 1 s at 200 Hz
+        x, F = imu_step(x, np.zeros(3), np.array([0, 0, G]), 0.005)
+        P = F @ P @ F.T + Q
+        if k in (20, 200):
+            print(f"  standing still, {k * 0.005:.1f} s at 200 Hz: sigma x {1e3 * math.sqrt(P[3, 3]):.1f} mm, vx {1e3 * math.sqrt(P[6, 6]):.0f} mm/s")
+    print("04.5 corridor: walls, floor and ceiling only, prior 5 cm off on every axis, sigma 5 cm, 2 deg")
+    rng = np.random.default_rng(0)
+    truth = np.eye(4)
+    p, n, d = lidar_planes(truth, 1200, rng, 0.02)
+    side = np.abs(n[:, 0]) < 0.5                     # drop the two end walls
+    T0 = truth @ exp_se3(np.array([0.05, 0.05, 0.05, 0, 0, 0]))
+    P0 = np.diag([0.05**2] * 3 + [math.radians(2) ** 2] * 3)
+    for name, use in (("hall with end walls", np.ones(len(n), bool)), ("corridor", side)):
+        T, P1, _ = iterated_ekf(T0, P0, p[use], n[use], d[use], 0.02)
+        H = np.hstack([n[use], np.cross(p[use], n[use])])
+        lam = np.linalg.eigvalsh(H.T @ H / use.sum())
+        print(f"  {name:20s}: error {(1e3 * T[:3, 3]).round(1)} mm, sigma {(1e3 * np.sqrt(np.diag(P1)[:3])).round(1)} mm, "
+              f"smallest eigenvalue of H'H/m {lam[0]:.1e}")
+
+
+SECTIONS = dict(grid=show_grid, rbpf=show_rbpf, graph=show_graph, sparse=show_sparse, marginal=show_marginal,
+                loop=show_loop, agree=show_agree, context=show_context, slam=show_slam, lio=show_lio, imu=show_imu)
 
 
 def main(argv):
