@@ -57,6 +57,14 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`test_mujoco_ros2_bridge.py`](test_mujoco_ros2_bridge.py) | Test cho bridge, API và `mujoco_robots.py`, không cần ROS |
 | [`mujoco_sysid.py`](mujoco_sysid.py) | Code và số liệu của [MuJoCo 04](../mujoco/04_sim_to_real_sysid.md): khớp ma sát, quán tính, trễ; Allan variance; domain randomization (cần numpy, mujoco, chạy khoảng 10 s) |
 | [`test_mujoco_sysid.py`](test_mujoco_sysid.py) | Test cho `mujoco_sysid.py` |
+| [`bench_metrics.py`](bench_metrics.py) | Metric chuẩn dùng chung cho giao thức đo ở [Phân tích repo](../repos/index.md): ATE, RPE, vọt lố, thời gian ổn định, jitter, khoảng tin cậy tỉ lệ thành công (cần numpy) |
+| [`test_bench_metrics.py`](test_bench_metrics.py) | Test cho `bench_metrics.py` |
+| [`repo_a_drive_lab.py`](repo_a_drive_lab.py), [`amr_slew.h`](amr_slew.h) | Số liệu của [Repo 1](../repos/01_esp32_4wd_amr_deep_dive.md): giới hạn, tăng tốc, trễ, costmap, EKF; bộ giới hạn gia tốc cho firmware (cần numpy, g++, `_references/`) |
+| [`test_repo_a_drive_lab.py`](test_repo_a_drive_lab.py) | Test cho file trên |
+| [`repo_b_fleet_lab.py`](repo_b_fleet_lab.py) | Chạy đội AGV của [Repo 2](../repos/02_sorting_robot_sim_deep_dive.md) không cần màn hình, đo và so bản vá theo seed (cần mujoco, `_references/`; 10 phút mô phỏng tốn 6 đến 8 phút máy) |
+| [`test_repo_b_fleet_lab.py`](test_repo_b_fleet_lab.py) | Test cho file trên |
+| [`repo_c_ibvs_lab.py`](repo_c_ibvs_lab.py) | Số liệu của [Repo 3](../repos/03_esp32_eye_in_hand_arm_deep_dive.md): vòng IBVS, độ phân giải PWM, sai số từng khâu (cần numpy, `_references/`, khoảng 40 s) |
+| [`test_repo_c_ibvs_lab.py`](test_repo_c_ibvs_lab.py) | Test cho file trên |
 
 ```bash
 pip install numpy pytest

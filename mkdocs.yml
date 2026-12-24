@@ -110,6 +110,9 @@ nav:
       - 04. Sim-to-Real: mujoco/04_sim_to_real_sysid.md
   - Phân tích repo:
       - repos/index.md
+      - Repo 1. AMR ESP32: repos/01_esp32_4wd_amr_deep_dive.md
+      - Repo 2. Đội AGV phân loại: repos/02_sorting_robot_sim_deep_dive.md
+      - Repo 3. Tay máy eye-in-hand: repos/03_esp32_eye_in_hand_arm_deep_dive.md
       - Phụ lục tham số YAML: repos/yaml_parameters.md
   - Nghiên cứu AMR: amr_research/index.md
   - Scripts: scripts/index.md
