@@ -70,4 +70,6 @@ pip install numpy pytest && python3 -m pytest -q docs/scripts
 
 ## 6. Quy trình
 
-Viết từng chương một. Xong mỗi chương thì dừng, tóm tắt ngắn gọn và chờ xác nhận trước khi viết chương tiếp theo.
+- **CHỈ viết đúng file người dùng chỉ định ở mỗi lượt.**
+- Không tự ý nhảy sang chương kế tiếp khi người dùng chưa duyệt.
+- Viết từng chương một. Xong thì dừng, báo cáo ngắn gọn rồi chờ người dùng ra lệnh tiếp.
