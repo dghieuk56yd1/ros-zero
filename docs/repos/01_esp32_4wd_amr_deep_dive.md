@@ -484,7 +484,7 @@ $$
 
 ### R1.5.4. Nếu thật sự muốn 4 bánh chủ động
 
-Đổi sang 4WD skid-steer là **một robot khác**: hệ số trượt $\chi$ thay cho $L$, dòng động cơ khi quay tại chỗ tăng nhiều lần. Mô hình ở [mục 02.8](../book/02_kinematics_dynamics.md#bases) và [mô phỏng ở MuJoCo 02.7](../mujoco/02_physics_contacts_solvers.md#wheels). So sánh đầy đủ với Mecanum ở [Nghiên cứu AMR](../amr_research/index.md).
+Đổi sang 4WD skid-steer là **một robot khác**: hệ số trượt $\chi$ thay cho $L$, dòng động cơ khi quay tại chỗ tăng nhiều lần. Mô hình ở [mục 02.8](../book/02_kinematics_dynamics.md#bases) và [mô phỏng ở MuJoCo 02.7](../mujoco/02_physics_contacts_solvers.md#wheels). So sánh định lượng ba phương án ở [AMR 2](../amr_research/02_mecanum_wheel_branch.md#decision), ước lượng $\chi$ từ rosbag ở [AMR 1](../amr_research/01_algorithm_upgrades.md#icr).
 
 **Tự kiểm tra**
 

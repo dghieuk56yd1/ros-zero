@@ -980,7 +980,7 @@ $0.05\cdot9.81\cdot0.35=0.172$ N·m. Đúng bằng hiệu hai dòng đầu của
 
 Tay máy thường đặt trên xe. Mỗi loại đế có công thức riêng trong sách vở, nhưng tất cả đều từ **một** phương trình: mặt lốp không trượt theo hướng nó bám. Nắm phương trình đó thì tự viết được động học cho đế bất kỳ, và biết công thức hỏng khi nào: khi bánh **buộc phải** trượt, như xe skid-steer.
 
-Odometry, hiệu chuẩn và giới hạn tốc độ của xe hai bánh vi sai đã có ở [chương 1](01_diff_drive_odometry.md), không viết lại. Các chuyên đề sâu hơn dành cho phần [Nghiên cứu AMR](../amr_research/index.md). Skid-steer, Ackermann, omni và Mecanum trong mục này là `[Đề xuất mới - chưa có trong repo gốc]`: repo A mang tên "4wd" nhưng thực tế là xe vi sai ba bánh (`_references/esp32-4wd-amr-ros2-humble/README.md:3`), đội xe của repo B cũng là xe vi sai.
+Odometry, hiệu chuẩn và giới hạn tốc độ của xe hai bánh vi sai đã có ở [chương 1](01_diff_drive_odometry.md), không viết lại. Phần sâu hơn: trượt và ICR ở [AMR 1](../amr_research/01_algorithm_upgrades.md), Mecanum từ hình học đến Nav2 ở [AMR 2](../amr_research/02_mecanum_wheel_branch.md). Skid-steer, Ackermann, omni và Mecanum trong mục này là `[Đề xuất mới - chưa có trong repo gốc]`: repo A mang tên "4wd" nhưng thực tế là xe vi sai ba bánh (`_references/esp32-4wd-amr-ros2-humble/README.md:3`), đội xe của repo B cũng là xe vi sai.
 
 ### 02.8.2. Mental model
 
@@ -1210,8 +1210,8 @@ Ba dòng đầu lệch khoảng 1.2 %, vì bánh trong mô phỏng lún nhẹ n�
 - **Chọn động cơ xe skid-steer theo lực leo dốc**: mô-men để **xoay tại chỗ** thường lớn hơn. Tính câu a.3 trước khi mua.
 - **Đo $\chi$ khi chạy cung rộng rồi dùng cho xoay tại chỗ.** Theo mô hình thì như nhau, nhưng thật thì tải dồn sang bên khi chạy nhanh và lốp biến dạng. Đo ở đúng kiểu chuyển động hay dùng.
 - **Hai bánh trước Ackermann cùng một góc**: một bánh luôn trượt, mòn lốp.
-- **Lắp nhầm bánh Mecanum**: đi thẳng vẫn được, đi ngang thì xoay. Với công thức ở trên, trục của bốn con lăn **chạm đất** tạo thành hình thoi, còn các con lăn phía trên nhìn từ trên xuống tạo thành hình chữ X.
-- **Khung xe Mecanum cứng trên sàn không phẳng**: bốn bánh không cùng chạm đất, bánh hở quay không tải và $e\ne0$. Cần khung mềm hoặc trục trước lắc được.
+- **Lắp nhầm bánh Mecanum**: đi thẳng vẫn được. Nhầm **một** trục thì lệnh đi ngang thành xoay. Nhầm **cả hai** trục thì đi ngang ngược chiều và gần như không xoay được ([AMR 2](../amr_research/02_mecanum_wheel_branch.md#geometry)). Với công thức ở trên, trục của bốn con lăn **chạm đất** tạo thành hình thoi, còn các con lăn phía trên nhìn từ trên xuống tạo thành hình chữ X.
+- **Khung xe Mecanum cứng trên sàn không phẳng**: bốn bánh không cùng chạm đất. Nếu mỗi bánh có PID tốc độ thì bánh hở **vẫn quay đúng lệnh** và $e\approx0$, nên $e$ không báo được lỗi này ([AMR 2](../amr_research/02_mecanum_wheel_branch.md#null)). Cần khung mềm hoặc trục trước lắc được.
 - **Tin odometry bánh Mecanum**: con lăn trượt nhiều hơn bánh thường, nên cần IMU hoặc [scan matching](03_estimation_localization.md#scan-matching).
 - **Dùng planner cho xe vi sai với Ackermann**: planner ra lệnh quay tại chỗ, xe không làm được.
 

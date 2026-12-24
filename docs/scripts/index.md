@@ -65,6 +65,12 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`test_repo_b_fleet_lab.py`](test_repo_b_fleet_lab.py) | Test cho file trên |
 | [`repo_c_ibvs_lab.py`](repo_c_ibvs_lab.py) | Số liệu của [Repo 3](../repos/03_esp32_eye_in_hand_arm_deep_dive.md): vòng IBVS, độ phân giải PWM, sai số từng khâu (cần numpy, `_references/`, khoảng 40 s) |
 | [`test_repo_c_ibvs_lab.py`](test_repo_c_ibvs_lab.py) | Test cho file trên |
+| [`amr_upgrades_lab.py`](amr_upgrades_lab.py) | Code và số liệu của [AMR 1](../amr_research/01_algorithm_upgrades.md): ICR, độ trễ encoder với IMU, EKF thích nghi, NMPC, vật cản động, bảng ablation (cần numpy; đọc bag thì thêm `rosbags`) |
+| [`amr_lowlevel_lab.py`](amr_lowlevel_lab.py) | Tầng bánh xe của AMR 1: bù pin, feedforward gia tốc, ghép chéo, thời gian đáp ứng FreeRTOS (cần numpy) |
+| [`test_amr_upgrades_lab.py`](test_amr_upgrades_lab.py) | Test cho hai file trên |
+| [`mecanum_lab.py`](mecanum_lab.py) | Code và số liệu của [AMR 2](../amr_research/02_mecanum_wheel_branch.md): động học, null-space, co vận tốc, tải lệch, EKF, NMPC, ba mô hình MuJoCo (cần numpy, phần cuối cần mujoco; chạy hết khoảng 40 s) |
+| [`mecanum_kinematics.h`](mecanum_kinematics.h) | Động học Mecanum cho firmware ESP32, không phụ thuộc Arduino |
+| [`test_mecanum_lab.py`](test_mecanum_lab.py) | Test cho hai file trên (phần header cần g++) |
 
 ```bash
 pip install numpy pytest

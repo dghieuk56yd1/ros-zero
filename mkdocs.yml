@@ -114,5 +114,8 @@ nav:
       - Repo 2. Đội AGV phân loại: repos/02_sorting_robot_sim_deep_dive.md
       - Repo 3. Tay máy eye-in-hand: repos/03_esp32_eye_in_hand_arm_deep_dive.md
       - Phụ lục tham số YAML: repos/yaml_parameters.md
-  - Nghiên cứu AMR: amr_research/index.md
+  - Nghiên cứu AMR:
+      - amr_research/index.md
+      - AMR 1. Nâng cấp thuật toán 4WD: amr_research/01_algorithm_upgrades.md
+      - AMR 2. Nhánh bánh Mecanum: amr_research/02_mecanum_wheel_branch.md
   - Scripts: scripts/index.md
