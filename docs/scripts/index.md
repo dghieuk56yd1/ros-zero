@@ -6,6 +6,38 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 |---|---|
 | [`check_references.py`](check_references.py) | Kiểm tra mọi đường dẫn `_references/...` đã trích có tồn tại, số dòng nằm trong file |
 | [`gen_yaml_appendix.py`](gen_yaml_appendix.py) | Sinh [phụ lục tham số YAML](../repos/yaml_parameters.md) (cần PyYAML) |
+| [`se3_quaternion_slerp.py`](se3_quaternion_slerp.py) | Code và số liệu của [01. Kiến trúc ROS 2, DDS và TF2](../book/01_architecture_dds_tf2.md): $SE(3)$, quaternion, SLERP, buffer TF2 thu nhỏ (cần numpy) |
+| [`test_architecture_dds_tf2.py`](test_architecture_dds_tf2.py) | Test cho file 01: phần toán chỉ cần numpy, phần QoS, executor, lifecycle, tf2 cần ROS 2 Humble |
+| [`manipulator_dls_ik.py`](manipulator_dls_ik.py) | Code và số liệu của [02b. Động học và động lực học tay máy](../book/02b_manipulator_kinematics_dynamics.md) (cần numpy, chạy khoảng 25 s) |
+| [`test_manipulator_dls_ik.py`](test_manipulator_dls_ik.py) | Test cho file 02b, gồm đối chiếu với động học của repo C (cần `_references/`, `xacro`) và MuJoCo (`pip install mujoco`) |
+| [`ch01_diff_drive.py`](ch01_diff_drive.py) | Code và số liệu của [chương 1](../book/01_diff_drive_odometry.md) (cần numpy) |
+| [`test_ch01_diff_drive.py`](test_ch01_diff_drive.py) | Test cho chương 1, gồm đối chiếu với C++ gốc của repo A (cần pytest, g++ và `_references/`) |
+| [`ch02_wheel_pid.py`](ch02_wheel_pid.py) | Code và số liệu của [chương 2](../book/02_wheel_speed_pid.md) (cần numpy) |
+| [`test_ch02_wheel_pid.py`](test_ch02_wheel_pid.py) | Test cho chương 2, gồm đối chiếu với PID gốc của repo A |
+| [`ch03_lidar.py`](ch03_lidar.py) | Code và số liệu của [chương 3](../book/03_lidar_deskew.md) (cần numpy) |
+| [`test_ch03_lidar.py`](test_ch03_lidar.py) | Test cho chương 3, gồm đối chiếu với parser C++ và bridge gốc của repo A |
+| [`ch03_deskew_node.py`](ch03_deskew_node.py) | Node ROS 2 khử méo `/scan` bằng `/odom` (cần ROS 2 Humble) |
+| [`ch03_laser_geometry.cpp`](ch03_laser_geometry.cpp) | Kiểm tra khi nào `laser_geometry` bù chuyển động (cần ROS 2 Humble) |
+| [`estimation_ekf2d.py`](estimation_ekf2d.py) | Code và số liệu của [03b. Bộ lọc ước lượng, IMU và scan matching](../book/03b_estimation_filters_imu_icp.md): EKF 2D encoder + IMU so với dead-reckoning, UKF, ESKF, ICP, NDT (cần numpy, chạy khoảng 40 s) |
+| [`test_estimation_ekf2d.py`](test_estimation_ekf2d.py) | Test cho file 03b; phần đối chiếu cần `ahrs`, `small_gicp` hoặc `robot_localization`, thiếu thì bỏ qua |
+| [`ch04_amcl.py`](ch04_amcl.py) | Code và số liệu của [chương 4](../book/04_amcl.md) (cần numpy, chạy khoảng 1 phút) |
+| [`test_ch04_amcl.py`](test_ch04_amcl.py) | Test cho chương 4, gồm đối chiếu với thư viện và node `nav2_amcl` |
+| [`ch04_nav2_amcl.cpp`](ch04_nav2_amcl.cpp) | Giao diện C tới thư viện `nav2_amcl`, test tự biên dịch (cần ROS 2 Humble) |
+| [`ch04_fake_robot.py`](ch04_fake_robot.py) | Robot giả lập để chạy node `amcl` thật không cần phần cứng (cần ROS 2 Humble) |
+| [`slam_occupancy_posegraph.py`](slam_occupancy_posegraph.py) | Code và số liệu của [04. SLAM và lập bản đồ](../book/04_slam_mapping.md): lưới log-odds, FastSLAM, pose graph, đóng vòng, EKF lặp (cần numpy, chạy khoảng 30 s) |
+| [`test_slam_occupancy_posegraph.py`](test_slam_occupancy_posegraph.py) | Test cho file 04 SLAM, gồm đối chiếu với GTSAM (`pip install gtsam`, thiếu thì bỏ qua) |
 
-!!! info "Trạng thái"
-    Chưa có script thuật toán nào.
+```bash
+pip install numpy pytest
+python3 -m pytest -q docs/scripts
+```
+
+Không có Ubuntu 22.04 thì có thể chạy phần cần ROS 2 bằng gói Humble của RoboStack, cài qua [micromamba](https://mamba.readthedocs.io/). Đây là môi trường đã dùng để kiểm chứng file 01 và chương 3, 4:
+
+```bash
+micromamba create -n ros -c robostack-humble -c conda-forge ros-humble-rclpy ros-humble-nav-msgs ros-humble-sensor-msgs ros-humble-tf2-ros ros-humble-laser-geometry ros-humble-nav2-amcl ros-humble-rmw-fastrtps-cpp compilers pytest
+```
+
+```bash
+micromamba run -n ros python -m pytest -q docs/scripts/test_architecture_dds_tf2.py docs/scripts/test_ch03_lidar.py docs/scripts/test_ch04_amcl.py
+```

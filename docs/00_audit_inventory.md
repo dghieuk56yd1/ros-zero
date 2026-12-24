@@ -30,14 +30,15 @@ Mọi dữ kiện dưới đây lấy từ file đã đọc trong `_references/`
 | Phép thử | Kết quả | Giới hạn |
 |---|---|---|
 | A: 6 bộ unit test firmware | **66/66 pass** | PlatformIO registry bị chặn, nên biên dịch bằng `g++` với một shim Unity tối giản tự viết, không phải `pio test` |
-| A: test Python không cần ROS (`test_auto_explore`, `test_calibrate_odom`, `test_packet`, `test_urdf`) | 10 + 11 + 27 + 13 = **61 pass** | Chạy trên Python 3.13, không phải 3.10 của Humble. Test cần ROS (`test_bringup_config`, `test_naming_consistency`, `test_scan_msg`, `test_bridge_node`) và lint **chưa chạy** |
+| A: test Python không cần ROS (`test_auto_explore`, `test_calibrate_odom`, `test_packet`, `test_urdf`) | 10 + 11 + 27 + 13 = **61 pass** | Chạy trên Python 3.13, không phải 3.10 của Humble. Test cần ROS (`test_bringup_config`, `test_naming_consistency`) và lint **chưa chạy** |
+| A: test Python cần ROS của `amr_lidar_bridge` (`test_scan_msg`, `test_bridge_node`) | 7 + 2 = **9 pass** | ROS 2 Humble của RoboStack (conda, Python 3.14), không phải Ubuntu 22.04; gói UDP giả lập, không có ESP32 |
 | A: windup của bộ tích phân PID | **Tái hiện được**, xem [A-02](#a-weak) | Tải động cơ giả lập: bánh bị kẹt, vận tốc bằng 0 |
 | B: `tools/run_fleet.py --minutes 8` (mặc định 1800 đơn/giờ) | 820 kiện/giờ sau phút 2, 116/555 lần lập kế hoạch thất bại, khoảng cách tâm nhỏ nhất **0.63 m** | MuJoCo 4.2.0, trong khi repo chỉ yêu cầu `mujoco>=3.2`; kết quả có thể khác theo phiên bản |
 | B: đếm tiếp xúc robot–robot trong cùng kịch bản 8 phút | **Có 1 lần chạm** (khay `R09` và `R22`, $t = 424.4$ s, độ lún ghi được tối đa 0.3 mm), xem [B-05](#b-weak) | Một seed duy nhất |
 | B: `Traffic.waits_for` với ô cụt đang bị chiếm | **Trả về `None`** dù robot đang bị chặn, xem [B-04](#b-weak) | Dựng tình huống 2 robot trên bản đồ thật |
 | C: `arm_ibvs/test`, `arm_vision/test` | 7 + 10 = **17 pass** | Python 3.13, numpy 2.5.5 |
 
-**Chưa chạy**: `colcon build`, mọi node và launch file ROS 2, Nav2, slam_toolbox, MoveIt 2, `pio run`, phần cứng thật. Vì vậy mọi số liệu hiệu năng trên robot thật bên dưới là **lời tác giả repo**, không phải kết quả đo lại.
+**Chưa chạy**: `colcon build`, launch file và mọi node ROS 2 trừ `lidar_bridge` (trong test), Nav2, slam_toolbox, MoveIt 2, `pio run`, phần cứng thật. Vì vậy mọi số liệu hiệu năng trên robot thật bên dưới là **lời tác giả repo**, không phải kết quả đo lại.
 
 ### 1.4. Tổng quan
 
@@ -188,12 +189,13 @@ Chân (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/pinout.h`):
 | A-02 | Chống windup tính trước khi cộng feedforward | `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:189,191` | [đã chạy] Mục tiêu 0.2 m/s, bánh kẹt: tổng duty bão hòa ở 0.12 s khi thành phần tích phân mới là 0.262, nhưng tích phân vẫn tăng đến giới hạn 0.800. Khi bánh chạy lại và vượt tốc 20 %, duty còn bão hòa thêm **0.82 s** |
 | A-03 | Lượng tử hóa vận tốc lớn | 400 cạnh/vòng (1 kênh, ngắt `CHANGE`), chu kỳ 0.02 s | Mỗi cạnh ứng với $\frac{2\pi/400}{0.02}\approx 0.785$ rad/s, trong khi vận tốc bánh ở 0.2 m/s chỉ 3.64 rad/s, tức khoảng 22 % |
 | A-04 | Covariance odometry là hằng số; không có IMU / EKF | `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:57` | Không phản ánh sai số tích lũy hay trượt bánh |
-| A-05 | `time_increment = 0`, không bù chuyển động trong một vòng quét | `_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_lidar_bridge/amr_lidar_bridge/bridge_node.py:50` | Scan méo khi xe quay; ảnh hưởng SLAM và AMCL |
+| A-05 | `time_increment = 0`, không bù chuyển động trong một vòng quét | `_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_lidar_bridge/amr_lidar_bridge/bridge_node.py:64` | [mô phỏng] Ở 0.4 rad/s, điểm lệch tới 0.29 m trong phòng 6 x 4 m, xem [chương 3](book/03_lidar_deskew.md#deskew) |
 | A-06 | Hình học Nav2: `inflation_radius` 0.13 m, trong khi bán kính ngoại tiếp footprint ≈ 0.273 m (≈ 0.286 m khi tính padding) | `_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:179,199` | NavFn lập kế hoạch cho một điểm nên có thể sinh đường mà thân xe không quay lọt [đọc code] |
 | A-07 | `yaw_goal_tolerance: 3.14` | `_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:136` | Hướng đích bị bỏ qua khi có encoder (cấu hình không encoder dùng 0.35) |
 | A-08 | `auto_explore`: danh sách đen không hết hạn; `finish()` gọi `subprocess` chặn trong callback | `_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/scripts/auto_explore.py:309` | Có thể bỏ sót vùng; node treo trong lúc lưu bản đồ [đọc code] |
 | A-09 | UDP LiDAR và micro-ROS không xác thực; `allowed_source_ip` mặc định rỗng | `_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_lidar_bridge/config/lidar_bridge.yaml` | Máy bất kỳ trong mạng có thể gửi scan giả |
 | A-10 | Chỉ có dừng khẩn bằng phần mềm (timeout 500 ms) | `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:37` | Không ngắt được nguồn động cơ khi firmware treo |
+| A-11 | Stamp của `/scan` đổi nghĩa theo trạng thái đồng bộ: đầu vòng quét khi ESP32 đã đồng bộ, giờ nhận gói (sau cuối vòng) khi chưa. `max_stamp_skew` 1.0 s cũng quá rộng | `_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_lidar_bridge/amr_lidar_bridge/bridge_node.py:39` | [đã chạy hàm gốc] Stamp nhảy khoảng một chu kỳ quét (≈ 0.21 s) khi mất đồng bộ, xem [chương 3](book/03_lidar_deskew.md#stamps) |
 
 **Tài liệu lệch so với code** (sách lấy **code** làm chuẩn):
 

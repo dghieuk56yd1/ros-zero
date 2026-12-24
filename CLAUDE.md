@@ -61,11 +61,15 @@ Thêm trang mới thì phải thêm vào `nav` trong `mkdocs.yml`.
 pip install -r requirements-docs.txt
 mkdocs build --strict
 python3 docs/scripts/check_references.py
+pip install numpy pytest && python3 -m pytest -q docs/scripts
 ```
 
+- Code trong chương chèn từ `docs/scripts/` bằng `--8<-- "docs/scripts/<file>.py:<section>"`, không chép tay, để đoạn in trong sách luôn là đoạn đã test.
 - `check_references.py` kiểm tra mọi đường dẫn `_references/...` đã trích có tồn tại và số dòng nằm trong file.
 - `docs/repos/yaml_parameters.md` do `docs/scripts/gen_yaml_appendix.py` sinh ra (cần PyYAML): không sửa tay.
 
 ## 6. Quy trình
 
-Viết từng chương một. Xong mỗi chương thì dừng, tóm tắt ngắn gọn và chờ xác nhận trước khi viết chương tiếp theo.
+- **CHỈ viết đúng file người dùng chỉ định ở mỗi lượt.**
+- Không tự ý nhảy sang chương kế tiếp khi người dùng chưa duyệt.
+- Viết từng chương một. Xong thì dừng, báo cáo ngắn gọn rồi chờ người dùng ra lệnh tiếp.
