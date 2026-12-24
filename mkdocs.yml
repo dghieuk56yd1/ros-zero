@@ -87,10 +87,15 @@ nav:
   - Kiểm kê: 00_audit_inventory.md
   - Giáo trình:
       - book/index.md
-      - 1. Động học vi sai và odometry: book/01_diff_drive_odometry.md
-      - 2. PID tốc độ bánh: book/02_wheel_speed_pid.md
-      - 3. LiDAR và khử méo: book/03_lidar_deskew.md
-      - 4. AMCL: book/04_amcl.md
+      - Nền tảng:
+          - 01. Kiến trúc ROS 2, DDS và TF2: book/01_architecture_dds_tf2.md
+      - Động học và điều khiển:
+          - Động học vi sai và odometry (chương 1): book/01_diff_drive_odometry.md
+          - 02b. Động học và động lực học tay máy: book/02b_manipulator_kinematics_dynamics.md
+          - PID tốc độ bánh (chương 2): book/02_wheel_speed_pid.md
+      - Cảm biến và định vị:
+          - LiDAR và khử méo (chương 3): book/03_lidar_deskew.md
+          - AMCL (chương 4): book/04_amcl.md
   - MuJoCo: mujoco/index.md
   - Phân tích repo:
       - repos/index.md
