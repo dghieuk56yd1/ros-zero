@@ -5,3 +5,4 @@ Các chương thuật toán, mỗi chương theo đủ sáu bước quy định 
 | Chương | Nội dung | Trạng thái |
 |---|---|---|
 | [1. Động học vi sai và odometry](01_diff_drive_odometry.md) | Động học nghịch và thuận, giới hạn tốc độ bánh, tích phân cung tròn, covariance, hiệu chỉnh $r$ và $L$ | Xong |
+| [2. PID tốc độ bánh](02_wheel_speed_pid.md) | Nhận dạng động cơ, đo tốc độ từ encoder, đặt cực PI, feedforward, chống windup | Xong |
