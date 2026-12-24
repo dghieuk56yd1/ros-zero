@@ -10,8 +10,22 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`test_ch01_diff_drive.py`](test_ch01_diff_drive.py) | Test cho chương 1, gồm đối chiếu với C++ gốc của repo A (cần pytest, g++ và `_references/`) |
 | [`ch02_wheel_pid.py`](ch02_wheel_pid.py) | Code và số liệu của [chương 2](../book/02_wheel_speed_pid.md) (cần numpy) |
 | [`test_ch02_wheel_pid.py`](test_ch02_wheel_pid.py) | Test cho chương 2, gồm đối chiếu với PID gốc của repo A |
+| [`ch03_lidar.py`](ch03_lidar.py) | Code và số liệu của [chương 3](../book/03_lidar_deskew.md) (cần numpy) |
+| [`test_ch03_lidar.py`](test_ch03_lidar.py) | Test cho chương 3, gồm đối chiếu với parser C++ và bridge gốc của repo A |
+| [`ch03_deskew_node.py`](ch03_deskew_node.py) | Node ROS 2 khử méo `/scan` bằng `/odom` (cần ROS 2 Humble) |
+| [`ch03_laser_geometry.cpp`](ch03_laser_geometry.cpp) | Kiểm tra khi nào `laser_geometry` bù chuyển động (cần ROS 2 Humble) |
 
 ```bash
 pip install numpy pytest
 python3 -m pytest -q docs/scripts
+```
+
+Không có Ubuntu 22.04 thì có thể chạy phần cần ROS 2 bằng gói Humble của RoboStack, cài qua [micromamba](https://mamba.readthedocs.io/). Đây là môi trường đã dùng để kiểm chứng chương 3:
+
+```bash
+micromamba create -n ros -c robostack-humble -c conda-forge ros-humble-rclpy ros-humble-nav-msgs ros-humble-sensor-msgs ros-humble-tf2-ros ros-humble-laser-geometry ros-humble-rmw-fastrtps-cpp compilers pytest
+```
+
+```bash
+micromamba run -n ros python -m pytest -q docs/scripts/test_ch03_lidar.py
 ```

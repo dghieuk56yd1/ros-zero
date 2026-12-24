@@ -89,6 +89,7 @@ nav:
       - book/index.md
       - 1. Động học vi sai và odometry: book/01_diff_drive_odometry.md
       - 2. PID tốc độ bánh: book/02_wheel_speed_pid.md
+      - 3. LiDAR và khử méo: book/03_lidar_deskew.md
   - MuJoCo: mujoco/index.md
   - Phân tích repo:
       - repos/index.md
