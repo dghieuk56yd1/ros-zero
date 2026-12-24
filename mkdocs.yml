@@ -1,0 +1,93 @@
+site_name: ROS 2 Algorithm Masterbook
+site_description: Giáo trình thuật toán robotics và điều khiển trên ROS 2 Humble (Ubuntu 22.04)
+docs_dir: docs
+use_directory_urls: true
+
+theme:
+  name: material
+  language: vi
+  # System fonts: no request to an external font CDN.
+  font: false
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - toc.follow
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/weather-night
+        name: Chuyển sang nền tối
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/weather-sunny
+        name: Chuyển sang nền sáng
+
+plugins:
+  # lunr has no Vietnamese stemmer; "en" still indexes Vietnamese words as written.
+  - search:
+      lang: en
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+nav:
+  - Trang chủ: index.md
+  - Kiểm kê: 00_audit_inventory.md
+  - Giáo trình: book/index.md
+  - MuJoCo: mujoco/index.md
+  - Phân tích repo:
+      - repos/index.md
+      - Phụ lục tham số YAML: repos/yaml_parameters.md
+  - Nghiên cứu AMR: amr_research/index.md
+  - Scripts: scripts/index.md

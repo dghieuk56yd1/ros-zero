@@ -1,0 +1,10 @@
+# Reference clones (read-only inputs, never committed)
+_references/
+
+# MkDocs build output
+site/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
