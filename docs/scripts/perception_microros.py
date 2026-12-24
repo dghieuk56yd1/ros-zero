@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Chapter 06: camera model and calibration, PnP + RANSAC, visual servoing, 6D pose filtering, micro-ROS framing.
 
-Run from the repo root to print every number used in the chapter (about 1 min):
+Run from the repo root to print every number used in the chapter (about 1.5 min):
     python3 docs/scripts/perception_microros.py
-    python3 docs/scripts/perception_microros.py pnp servo      # one section: camera zhang pnp flat servo filter link isr
+    python3 docs/scripts/perception_microros.py pnp servo      # one section: camera zhang pnp p3p flat servo filter moving link clock isr
 Units are SI (m, rad); image coordinates in pixels. Optical frame: x right, y down, z forward.
 T_co maps object coordinates into the camera frame. Requires numpy.
 """
 import math
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -46,6 +47,14 @@ def undistort(K, d, uv, iters=20):
     for _ in range(iters):
         xy = xy + (seen - distort(xy, d))
     return xy
+
+
+def fold_radius(d):
+    """Radius r where the radial distortion turns back (d r_d / d r = 0). Points outside fold into the image."""
+    k1, k2, k3 = d[0], d[1], d[4]
+    roots = np.roots([7 * k3, 5 * k2, 3 * k1, 1.0])             # polynomial in r^2
+    real = [z.real for z in roots if abs(z.imag) < 1e-9 and z.real > 0]
+    return math.sqrt(min(real)) if real else math.inf
 # --8<-- [end:camera]
 
 
@@ -93,10 +102,10 @@ def zhang_intrinsics(Hs):
     return np.array([[fx, skew_, skew_ * v0 / fy - b13 * fx ** 2 / lam], [0, fy, v0], [0, 0, 1]])
 
 
-def calibrate(board, views, iters=15):
-    """board (n, 2) [m], views: list of (n, 2) pixels. Zhang start, then least squares on reprojection."""
+def calibrate(board, views, iters=15, K0=None):
+    """board (n, 2) [m], views: list of (n, 2) pixels. Start from Zhang (or K0), then least squares on reprojection."""
     Hs = [homography(board, uv) for uv in views]
-    K = zhang_intrinsics(Hs)
+    K = zhang_intrinsics(Hs) if K0 is None else K0
     poses = [pose_from_homography(np.linalg.inv(K) @ H) for H in Hs]
     start = K.copy()
     X = np.column_stack([board, np.zeros(len(board))])
@@ -198,24 +207,63 @@ def refine_pose(T, X, xy, iters=10):
 # --8<-- [end:epnp]
 
 
+# --8<-- [start:p3p]
+def p3p(X, xy):
+    """All poses (at most 4) that put 3 points exactly on their 3 rays. Grunert's quartic in v = s3 / s1."""
+    j = np.column_stack([xy, np.ones(3)])
+    j /= np.linalg.norm(j, axis=1)[:, None]                     # unit rays; unknown: distances s1, s2, s3
+    a2, b2, c2 = (float(((X[i] - X[k]) ** 2).sum()) for i, k in ((1, 2), (0, 2), (0, 1)))
+    ca, cb, cg = float(j[1] @ j[2]), float(j[0] @ j[2]), float(j[0] @ j[1])
+    if min(a2, b2, c2) < 1e-16:
+        return []
+    q = np.poly1d([1, -2 * cb, 1])                              # b^2 = s1^2 q(v)
+    N = (a2 - c2) / b2 * q + np.poly1d([-1, 0, 1])              # u = s2 / s1 = N(v) / D(v)
+    D = np.poly1d([-2 * ca, 2 * cg])
+    quartic = D * D + N * N - 2 * cg * N * D - c2 / b2 * q * D * D
+    out = []
+    for v in np.roots(quartic.coeffs):
+        if abs(v.imag) > 1e-6 * (1 + abs(v)) or v.real <= 0 or abs(D(v.real)) < 1e-12:
+            continue
+        u, v = N(v.real) / D(v.real), v.real
+        if u > 0 and q(v) > 0:
+            s1 = math.sqrt(b2 / q(v))
+            out.append(rigid_fit(X, j * (s1 * np.array([1, u, v]))[:, None]))
+    return out
+# --8<-- [end:p3p]
+
+
+# --8<-- [start:pnpnoise]
+def flip_probability(f, side, dist, tilt, sigma):
+    """Chance that the mirrored tilt of a square marker fits better: keystone [px] against the corner noise [px]."""
+    keystone = f * side ** 2 * math.sin(tilt) / (2 * dist ** 2)             # difference of the two images per corner
+    return keystone, 0.5 * math.erfc(keystone / sigma / math.sqrt(2))
+
+
+def pnp_sigma(f, dist, radius, n, sigma):
+    """Standard deviation [m] sideways (one axis) and in depth; radius = rms distance of the points
+    from their centre, measured across the line of sight."""
+    return dist * sigma / (f * math.sqrt(n)), dist ** 2 * sigma / (f * radius * math.sqrt(n))
+# --8<-- [end:pnpnoise]
+
+
 # --8<-- [start:ransac]
 def pnp_ransac(X, xy, threshold, rng, p=0.99, s=6, max_iters=2000):
-    """threshold in normalized units (pixels / f). Returns (T, inlier mask, iterations)."""
+    """threshold in normalized units (pixels / f); s = 3 uses P3P, s >= 6 EPnP. Returns (T, inlier mask, iterations)."""
     best, need, k = np.zeros(len(X), bool), max_iters, 0
     while k < need:
         k += 1
         pick = rng.choice(len(X), s, replace=False)
-        T = epnp(X[pick], xy[pick])
-        if T is None:
-            continue
-        P = X @ T[:3, :3].T + T[:3, 3]
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ok = (P[:, 2] > 0) & (np.linalg.norm(P[:, :2] / P[:, 2:] - xy, axis=1) < threshold)
-        if ok.sum() > best.sum():
-            best = ok
-            w = ok.mean()                                       # enough tries to draw one clean sample
-            need = min(max_iters, math.ceil(math.log(1 - p) / math.log(1 - min(w ** s, 1 - 1e-12))))
-    if best.sum() < s:
+        for T in p3p(X[pick], xy[pick]) if s == 3 else [epnp(X[pick], xy[pick])]:
+            if T is None:
+                continue
+            P = X @ T[:3, :3].T + T[:3, 3]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                ok = (P[:, 2] > 0) & (np.linalg.norm(P[:, :2] / P[:, 2:] - xy, axis=1) < threshold)
+            if ok.sum() > best.sum():
+                best = ok
+                w = ok.mean()                                   # enough tries to draw one clean sample
+                need = min(max_iters, math.ceil(math.log(1 - p) / math.log(1 - min(w ** s, 1 - 1e-12))))
+    if best.sum() < max(s, 6):
         return None, best, k
     return refine_pose(epnp(X[best], xy[best]), X[best], xy[best]), best, k
 # --8<-- [end:ransac]
@@ -239,6 +287,22 @@ def pbvs(T_star, gain):
     return -gain * np.r_[R.T @ T_star[:3, 3], rot_log(R)]
 
 
+def ibvs_mean(s, s_star, Z, Z_star, gain):
+    """IBVS with the mean of the interaction matrices here and at the goal: no retreat for a turn about the axis."""
+    L = [np.vstack([interaction(x, y, z) for (x, y), z in zip(p, d)]) for p, d in ((s, Z), (s_star, Z_star))]
+    return -gain * np.linalg.pinv((L[0] + L[1]) / 2) @ (s - s_star).ravel()
+
+
+def hybrid(T_star, p, p_star, Z, Z_star, gain):
+    """2 1/2 D: rotation from the pose, translation from one image point p and the depth ratio Z / Z_star."""
+    x, y = p
+    w = -gain * rot_log(T_star[:3, :3])
+    e = np.array([x - p_star[0], y - p_star[1], math.log(Z / Z_star)])
+    Lv = np.array([[-1, 0, x], [0, -1, y], [0, 0, -1]]) / Z     # det = -1 / Z^3: never singular
+    Lw = np.array([[x * y, -(1 + x * x), y], [1 + y * y, -x * y, -x], [-y, x, 0]])
+    return np.r_[np.linalg.solve(Lv, -gain * e - Lw @ w), w]
+
+
 def servo(kind, T_wc, T_wd, points, gain=0.8, dt=0.04, steps=400, depth_scale=1.0, f_scale=1.0):
     """Free-flying camera. f_scale: the focal length used by the controller divided by the true one.
 
@@ -256,11 +320,17 @@ def servo(kind, T_wc, T_wd, points, gain=0.8, dt=0.04, steps=400, depth_scale=1.
                     np.linalg.norm(T_wc[:3, 3] - T_wd[:3, 3])))
         if kind == "ibvs":                                      # both images are read with the same wrong f
             twist = ibvs(s / f_scale, s_star / f_scale, Z_star * depth_scale, gain)
+        elif kind == "mean":
+            twist = ibvs_mean(s / f_scale, s_star / f_scale, Z * depth_scale, Z_star * depth_scale, gain)
         else:                                                   # pose from PnP with the wrong f, goal known in metres
             O = points - points.mean(0)
             T_co = refine_pose(make(T_wc[:3, :3].T, T_wc[:3, :3].T @ (points.mean(0) - T_wc[:3, 3])), O, s / f_scale)
             T_do = make(T_wd[:3, :3].T, T_wd[:3, :3].T @ (points.mean(0) - T_wd[:3, 3]))
-            twist = pbvs(T_do @ inv(T_co), gain)
+            if kind == "pbvs":
+                twist = pbvs(T_do @ inv(T_co), gain)
+            else:                                               # hybrid: the centre of the object is the image point
+                c, g = T_co[:3, 3], T_do[:3, 3]
+                twist = hybrid(T_do @ inv(T_co), c[:2] / c[2], g[:2] / g[2], c[2], g[2], gain)
         T_wc = T_wc @ make(rot_exp(twist[3:] * dt), twist[:3] * dt)
     return T_wc, np.array(log)
 # --8<-- [end:servo]
@@ -322,6 +392,43 @@ class PoseFilter:
 # --8<-- [end:posefilter]
 
 
+# --8<-- [start:moving]
+def symmetric_residual(R_meas, R_hat, axis, folds=0):
+    """Rotation residual for an object that looks the same after a turn about its own `axis`.
+
+    folds = 0: any turn (bottle, orange on a stick); folds = 2: half a turn (box); 4: quarter (square marker without id)."""
+    a = np.asarray(axis, float)
+    if folds == 0:                                              # shortest rotation that brings the two axes together
+        p, q = R_hat @ a, R_meas @ a
+        c = np.cross(p, q)
+        n = np.linalg.norm(c)
+        return c * (math.atan2(n, p @ q) / n) if n > 1e-12 else np.zeros(3)
+    all_e = [rot_log(R_meas @ rot_exp(2 * math.pi * k / folds * a) @ R_hat.T) for k in range(folds)]
+    return min(all_e, key=np.linalg.norm)
+
+
+class MovingPoint:
+    """Kalman filter for a moving object: position and velocity, driven by white acceleration of density q."""
+
+    def __init__(self, sigma, q, p0, stamp):
+        self.r, self.q, self.t = sigma ** 2, q, stamp
+        self.x, self.P = np.vstack([p0, np.zeros(3)]), np.diag([sigma ** 2, 1.0])            # rows: position, velocity
+
+    def update(self, p, stamp):
+        dt, self.t = stamp - self.t, stamp
+        F = np.array([[1, dt], [0, 1]])
+        Q = self.q * np.array([[dt ** 3 / 3, dt ** 2 / 2], [dt ** 2 / 2, dt]])
+        x, P = F @ self.x, F @ self.P @ F.T + Q
+        G = P[:, 0] / (P[0, 0] + self.r)                        # same gain for x, y and z
+        self.x, self.P = x + np.outer(G, p - x[0]), P - np.outer(G, P[0])
+        return self.x[0]
+
+    def ahead(self, delay):
+        """Where the object is now, when the image is `delay` seconds old."""
+        return self.x[0] + delay * self.x[1]
+# --8<-- [end:moving]
+
+
 # --8<-- [start:framing]
 FLAG, ESC, XOR = 0x7E, 0x7D, 0x20
 
@@ -334,6 +441,16 @@ def crc16(data):
         for _ in range(8):
             crc = (crc >> 1) ^ (0xA001 if crc & 1 else 0)
     return crc
+
+
+def crc_period(poly=0x8005, bits=16):
+    """Smallest n with x^n = 1 modulo the generator: any two wrong bits closer than n bits are detected."""
+    state, n = 1, 0
+    while True:
+        state = (state << 1) ^ ((poly | 1 << bits) if state >> (bits - 1) & 1 else 0)
+        n += 1
+        if state == 1:
+            return n
 
 
 def frame(payload, src=0x81, dst=0x00):
@@ -374,6 +491,35 @@ class Deframer:
                 self.buf = None
         return out
 # --8<-- [end:framing]
+
+
+# --8<-- [start:clock]
+def clock_offset(samples, best=True):
+    """samples (n, 4): t0 sent, t1 received by the agent, t2 answered, t3 back. Offset = client clock - agent clock."""
+    t0, t1, t2, t3 = samples.T
+    offset, rtt = ((t0 + t3) - (t1 + t2)) / 2, (t3 - t0) - (t2 - t1)
+    k = int(np.argmin(rtt))
+    return (offset[k], rtt[k], t3[k]) if best else (offset.mean(), rtt.mean(), t3[-1])
+
+
+class ClockModel:
+    """Offset + drift from the last syncs, weighted by how much each round trip exceeded the best one seen."""
+
+    def __init__(self, keep=8, floor=0.2e-3):
+        self.keep, self.floor, self.data = keep, floor, []
+
+    def add(self, offset, rtt, t):
+        self.data = (self.data + [(t, offset, rtt)])[-self.keep:]
+
+    def offset(self, t):
+        T, o, rtt = np.array(self.data).T
+        w = 1 / (self.floor + (rtt - rtt.min()) / 2)            # error is at most half of the excess
+        if len(T) < 3:
+            return o[np.argmax(w)]
+        A = np.column_stack([np.ones(len(T)), T - T[-1]]) * w[:, None]
+        a, b = np.linalg.lstsq(A, o * w, rcond=None)[0]
+        return a + b * (t - T[-1])
+# --8<-- [end:clock]
 
 
 # --8<-- [start:isr]
@@ -447,6 +593,11 @@ def show_zhang():
             continue
         print(f"  {n:2d} views, tilt up to {tilt} rad: closed form fx {K0[0, 0]:6.1f}; refined f {p[0]:.1f} {p[1]:.1f}, c {p[2]:.1f} {p[3]:.1f}, "
               f"k {d[0]:.3f} {d[1]:.3f}; sigma f {s[0]:.2f}, c {s[2]:.2f} {s[3]:.2f}; rms {rms:.3f} px")
+    print("  what the images know about f, 10 views, 12 sets each, started at the true K:")
+    for tilt in (0.1, 0.2, 0.3, 0.6, 0.8):
+        runs = [calibrate(*board_views(np.random.default_rng(k), 10, tilt=tilt), K0=K_CAM) for k in range(12)]
+        s, e = np.median([r[4][0] for r in runs]), math.sqrt(np.mean([(r[1][0] - 764) ** 2 for r in runs]))
+        print(f"    tilt up to {math.degrees(tilt):2.0f} deg: sigma f {s:5.2f} px, real error {e:5.2f} px (rms), depth at 0.3 m off by {300 * s / 764:.1f} mm")
 
 
 def scene_points(rng, n):
@@ -503,9 +654,54 @@ def flipped(T):
     return make(rot_exp(axis / s * 2 * math.atan2(s, n @ v)) @ T[:3, :3], T[:3, 3])
 
 
+def show_p3p():
+    print("06.2 P3P: how many poses put 3 points exactly on their rays? 2000 random triplets")
+    count, miss = np.zeros(5, int), 0
+    for k in range(2000):
+        rng = np.random.default_rng(k)
+        X = scene_points(rng, 3)
+        P = X @ T_OBJ[:3, :3].T + T_OBJ[:3, 3]
+        sol = p3p(X, P[:, :2] / P[:, 2:])
+        count[len(sol)] += 1
+        miss += not sol or min(pose_error(T)[1] for T in sol) > 0.1
+    print("  number of poses 0..4:", count.tolist(), "; the true one is missing in", miss)
+    print("06.2 RANSAC with P3P against EPnP samples, 50 points, 0.5 px")
+    f = K_CAM[0, 0]
+    for share in (0.2, 0.4, 0.6, 0.8):
+        row = []
+        for s in (3, 6) if share < 0.5 else (3,):               # 6 clean points by luck: hopeless from here on
+            tries, out, clock = [], [], time.perf_counter()
+            for k in range(20):
+                rng = np.random.default_rng(k)
+                X = scene_points(rng, 50)
+                uv = project(K_CAM, DIST, T_OBJ, X) + rng.normal(0, 0.5, (50, 2))
+                bad = rng.permutation(50) < round(share * 50)
+                uv[bad] = rng.uniform((0, 0), SIZE, (bad.sum(), 2))
+                T, ok, it = pnp_ransac(X, undistort(K_CAM, DIST, uv), 2.5 / f, rng, s=s)
+                tries.append(it)
+                out.append(pose_error(T)[1])
+            need = math.log(0.01) / math.log(1 - (1 - share) ** s)
+            row.append(f"s = {s}: {np.median(tries):4.0f} tries (formula {need:6.0f}), {50 * (time.perf_counter() - clock):6.1f} ms, "
+                       f"{np.median(out):.2f} mm, failed {sum(e > 5 for e in out):2d} of 20")
+        if share > 0.5:
+            row.append(f"s = 6 would need {math.log(0.01) / math.log(1 - (1 - share) ** 6):.0f} tries")
+        print(f"  {100 * share:2.0f} % wrong: " + " | ".join(row))
+    print("06.2 where the error goes: 30 points in a 10 cm cube, 0.5 px, 400 trials")
+    e, r = [], []
+    for k in range(400):
+        rng = np.random.default_rng(k)
+        X = scene_points(rng, 30)
+        P = X @ T_OBJ[:3, :3].T + T_OBJ[:3, 3]
+        T = refine_pose(T_OBJ, X, P[:, :2] / P[:, 2:] + rng.normal(0, 0.5 / f, (30, 2)), iters=4)
+        e.append(T[:3, 3] - T_OBJ[:3, 3])
+        r.append(math.sqrt(((P - P.mean(0))[:, :2] ** 2).sum(1).mean()))
+    side, depth = pnp_sigma(f, T_OBJ[2, 3], np.mean(r), 30, 0.5)
+    print("  std x %.3f, y %.3f, z %.3f mm" % tuple(1e3 * np.std(e, axis=0)) + f"; formula sideways {1e3 * side:.3f}, depth {1e3 * depth:.3f} mm")
+
+
 def show_flat(trials=200):
     print("06.2 flat marker, 4 corners, 0.3 px noise: how often does the wrong tilt fit better?")
-    for size, dist, tilt in ((0.04, 0.5, 10), (0.04, 0.5, 40), (0.08, 0.3, 10), (0.08, 0.3, 40)):
+    for size, dist, tilt in ((0.04, 0.5, 10), (0.04, 0.5, 20), (0.04, 0.5, 40), (0.04, 0.8, 20), (0.08, 0.3, 10), (0.08, 0.3, 40)):
         X = SQUARE * (size / 0.08)
         T = make(rot_exp(np.array([math.pi, 0, 0])) @ rot_exp(np.array([0, math.radians(tilt), 0])), [0.0, 0.0, dist])
         wrong, gap = 0, []
@@ -520,8 +716,9 @@ def show_flat(trials=200):
             cost.sort()
             wrong += cost[0][1] > max(tilt, 5)
             gap.append(cost[1][0] / cost[0][0])
+        k0, p0 = flip_probability(K_CAM[0, 0], size, dist, math.radians(tilt), 0.3)
         print(f"  {1e3 * size:.0f} mm at {dist} m, tilted {tilt:2d} deg: wrong answer in {100 * wrong / trials:4.1f} % of the images, "
-              f"second best / best error {np.median(gap):.1f}")
+              f"second best / best error {np.median(gap):.1f}; keystone {k0:.2f} px, predicted {100 * p0:.1f} %")
 
 
 SQUARE = np.array([[-0.04, -0.04, 0], [0.04, -0.04, 0], [0.04, 0.04, 0], [-0.04, 0.04, 0]])
@@ -535,7 +732,9 @@ def show_servo():
               "180 deg about the axis": make(rot_exp(np.array([0, 0, math.pi - 1e-6])), [0, 0, -0.30]),
               "far corner, 98 deg turn": make(rot_exp(np.radians([13.0, 50.3, 97.8])), [-0.243, -0.248, -0.363])}
     for name, T in starts.items():
-        for kind in ("ibvs", "pbvs"):
+        for kind in ("ibvs", "mean", "pbvs", "hybrid"):
+            if kind == "mean" and "180" in name:
+                continue                                        # commands an infinite turn rate, see the text
             Tf, log = servo(kind, T, GOAL, SQUARE)
             print(f"  {name:24s} {kind}: largest |image coordinate| {log[:, 0].max():6.2f} of half the image, start {log[0, 0]:.2f}; "
                   f"farthest {log[:, 2].max():6.2f} m; end {log[-1, 1]:7.2f} px, {1e3 * log[-1, 2]:8.1f} mm")
@@ -637,6 +836,41 @@ def show_filter():
     print(f"  object pushed by 50 mm: filter within 10 mm after {np.median(delay):.2f} s (median), {np.max(delay):.2f} s (worst)")
 
 
+def show_moving():
+    print("06.5 object on a conveyor, 30 Hz, 4 mm noise per axis, position error along the belt after 2 s")
+    dt, sigma = 1 / 30, 0.004
+    rho = 0.005 ** 2 * dt / sigma ** 2
+    G = (-rho + math.sqrt(rho ** 2 + 4 * rho)) / 2
+    for v in (0.02, 0.1, 0.3):
+        still, moving, now_still, now_moving, rejected, delay = [], [], [], [], 0, 0.06
+        for k in range(20):
+            rng = np.random.default_rng(k)
+            pf, mp = PoseFilter(math.radians(2.0), sigma), None
+            for i in range(300):
+                truth = np.array([v * i * dt, 0, 0.35])
+                z = truth + rng.normal(0, sigma, 3)
+                est, ok = pf.update(make(rot_exp(rng.normal(0, math.radians(2.0), 3)), z), i * dt)
+                mp = mp or MovingPoint(sigma, 0.02 ** 2, z, i * dt)
+                x = mp.update(z, i * dt) if i else z
+                if i > 60:
+                    rejected += not ok
+                    still.append(est[0, 3] - truth[0])
+                    moving.append(x[0] - truth[0])
+                    now_still.append(still[-1] - v * delay)
+                    now_moving.append(mp.ahead(delay)[0] - truth[0] - v * delay)
+        rms = [1e3 * math.sqrt(np.mean(np.square(a))) for a in (still, moving, now_still, now_moving)]
+        print(f"  {v:.2f} m/s: constant pose lags {-1e3 * np.mean(still):5.1f} mm (formula {1e3 * v * dt * (1 - G) / G:5.1f}), "
+              f"{100 * rejected / len(still):4.1f} % gated; rms {rms[0]:5.1f} mm, with velocity {rms[1]:4.1f} mm; "
+              f"at the present time, image 60 ms old: {rms[2]:5.1f} and {rms[3]:4.1f} mm")
+    print("06.5 symmetric objects: residual of the same pose reported in another way")
+    R = rot_exp(np.array([0.3, -0.2, 0.5]))
+    for name, folds, turn in (("box, long axis flipped", 2, math.pi), ("square marker, quarter turn", 4, math.pi / 2),
+                              ("bottle, turned by 73 deg", 0, math.radians(73))):
+        seen = R @ rot_exp(np.array([0, 0, turn])) @ rot_exp(np.radians([1.0, 0, 0]))
+        plain, sym = rot_log(seen @ R.T), symmetric_residual(seen, R, [0, 0, 1], folds)
+        print(f"  {name:28s}: plain {math.degrees(np.linalg.norm(plain)):6.1f} deg, with the symmetry {math.degrees(np.linalg.norm(sym)):4.2f} deg")
+
+
 CDR = {"Odometry": 724, "JointState": 124, "TFMessage": 108, "Twist": 52, "LaserScan 360": 2944}      # rclpy, bytes
 MTU, HISTORY = 512, 4
 
@@ -657,6 +891,7 @@ def show_link():
     print("06.6 serial frame of Micro XRCE-DDS")
     f = frame(bytes([0x80, 0x00, 0x7E, 0x7D]))
     print(f"  payload 80 00 7E 7D -> {f.hex(' ')}; CRC of '123456789' = 0x{crc16(b'123456789'):04X}")
+    print(f"  period of the CRC generator: {crc_period()} bits; the largest payload has {8 * 512} bits")
     rng = np.random.default_rng(0)
     sizes = [len(frame(rng.integers(0, 256, 512, dtype=np.uint8).tobytes())) for _ in range(300)]
     print(f"  512 random bytes become {np.mean(sizes):.1f} on the wire on average, at most {1 + 2 * 518}")
@@ -673,6 +908,36 @@ def show_link():
         print(f"  clock drift {ppm} ppm between two syncs 10 s apart: {ppm * 1e-6 * 10 * 1e3:.2f} ms")
     for lag in (0.005, 0.03, 0.1):
         print(f"  stamp late by {1e3 * lag:3.0f} ms: at 0.4 rad/s the yaw is off by {math.degrees(0.4 * lag):.2f} deg, at 3 m that is {1e3 * 3 * 0.4 * lag:.0f} mm")
+
+
+def wifi_exchange(rng, t, offset, processing=0.2e-3, base=1e-3, tail=2e-3, spike=0.05):
+    """One sync at client time t: queueing delays with a long tail, both ways independent."""
+    def way():
+        return base + rng.exponential(tail) + (rng.uniform(0.02, 0.08) if rng.random() < spike else 0.0)
+    t1 = t - offset(t) + way()
+    t2 = t1 + processing
+    t3 = t2 + way()
+    return np.array([t, t1, t2, t3 + offset(t)])
+
+
+def show_clock():
+    print("06.7 clock sync over simulated Wi-Fi: 1 ms + exp(2 ms) each way, 5 % spikes of 20 to 80 ms, drift 30 ppm, every 10 s")
+    one, mean, best, line = [], [], [], []
+    for k in range(20):
+        rng, model = np.random.default_rng(k), ClockModel()
+        offset = lambda t, a=rng.uniform(-1, 1): a + 30e-6 * t                      # noqa: E731
+        for n in range(60):
+            t = 10.0 * n
+            burst = np.array([wifi_exchange(rng, t + 0.1 * i, offset) for i in range(8)])
+            o1, m, (b, rtt, tb) = clock_offset(burst[:1])[0], clock_offset(burst, best=False)[0], clock_offset(burst)
+            model.add(b, rtt, tb)
+            if n >= 8:
+                late = t + 10.0                                 # worst moment: just before the next sync
+                for store, est in ((one, o1), (mean, m), (best, b), (line, model.offset(late))):
+                    store.append(1e3 * abs(est - offset(late)))
+    for name, e in (("one exchange (repo A)", one), ("mean of 8", mean), ("smallest round trip of 8", best),
+                    ("same, line through 8 syncs", line)):
+        print(f"  {name:27s}: median {np.median(e):5.2f} ms, 95 % below {np.percentile(e, 95):5.2f} ms, worst {np.max(e):5.1f} ms")
 
 
 def show_isr():
@@ -696,8 +961,8 @@ def show_isr():
         print(f"    loop at 50 Hz, period assumed 20 ms but {1e6 * jitter:.0f} us late: speed off by {100 * jitter / 0.02:.2f} %")
 
 
-SECTIONS = dict(camera=show_camera, zhang=show_zhang, pnp=show_pnp, flat=show_flat, servo=show_servo, filter=show_filter,
-                link=show_link, isr=show_isr)
+SECTIONS = dict(camera=show_camera, zhang=show_zhang, pnp=show_pnp, p3p=show_p3p, flat=show_flat, servo=show_servo, filter=show_filter,
+                moving=show_moving, link=show_link, clock=show_clock, isr=show_isr)
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or SECTIONS:

@@ -132,6 +132,40 @@ def test_eye_to_hand_uses_inverted_arm_poses():
     assert not np.allclose(he.park_martin(he.motion_pairs(G, C)), T_bc, atol=1e-2)
 
 
+def test_noise_gain_formula():
+    theta, phi, sigma = math.radians(40), math.radians(50), 1e-3
+    N = [he.rot_exp(theta * np.array(a)) - np.eye(3) for a in ([1.0, 0, 0], [math.cos(phi), math.sin(phi), 0])]
+    C = np.vstack(N)                                            # t_X = pinv(C) d, noise sigma on every row of d
+    exact = math.sqrt(np.trace(np.linalg.inv(C.T @ C)))
+    assert he.noise_gain(theta, phi) == pytest.approx(exact, rel=1e-12)
+    out = []
+    for seed in range(300):
+        rng, pairs = np.random.default_rng(seed), []
+        for R in N:
+            A = he.make(R + np.eye(3), np.zeros(3))
+            pairs.append((A, he.inv(he.X_TRUE) @ A @ he.X_TRUE @ he.make(he.rot_exp(rng.normal(0, sigma, 3)), np.zeros(3))))
+        out.append(he.rot_log(he.X_TRUE[:3, :3].T @ he.park_martin(pairs)[:3, :3]))
+    assert math.sqrt((np.array(out) ** 2).sum(1).mean()) / sigma == pytest.approx(exact, rel=0.1)
+
+
+def test_screw_invariants_need_no_x():
+    rng = np.random.default_rng(7)
+    for _ in range(20):
+        A, X = random_pose(rng), random_pose(rng)
+        assert np.abs(he.screw_mismatch([(A, he.inv(X) @ A @ X)])).max() < 1e-9
+
+
+def test_bad_stations_are_found_and_good_ones_kept():
+    kept = 0
+    for seed in range(8):
+        rng = np.random.default_rng(seed)
+        G, C = he.observe(rng, he.stations(rng, 12), *he.NOISE)
+        kept += len(he.drop_bad_stations(G, C, *he.NOISE))
+        G[4] = G[4] @ he.make(he.rot_exp(np.array([math.radians(6), 0, 0])), [0.01, 0, 0])
+        assert 4 not in he.drop_bad_stations(G, C, *he.NOISE)
+    assert kept >= 8 * 12 - 2
+
+
 def test_against_opencv():
     cv2 = pytest.importorskip("cv2")
     for seed in range(10):

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Chapter 06: hand-eye calibration AX = XB with synthetic noisy data.
 
-Run from the repo root to print every number used in the chapter (about 10 s):
+Run from the repo root to print every number used in the chapter (about 25 s):
     python3 docs/scripts/handeye_axxb.py
-    python3 docs/scripts/handeye_axxb.py noise degenerate      # one section: small solve noise degenerate setups
+    python3 docs/scripts/handeye_axxb.py noise degenerate      # one section: small solve noise degenerate gain setups
 Units are SI (m, rad). T_ab maps coordinates of frame b into frame a. Transforms are 4 x 4 arrays.
 Eye-in-hand: b = base, g = gripper flange, c = camera, t = target; unknown X = T_gc.
 Requires numpy.
@@ -149,6 +149,41 @@ def excitation(pairs):
 # --8<-- [end:excite]
 
 
+# --8<-- [start:gain]
+def noise_gain(theta, phi):
+    """Noise of X divided by noise of one motion, for two motions that turn by theta about axes phi apart [rad].
+
+    The same factor holds for the rotation and for the translation (with a known rotation)."""
+    return math.sqrt(2 / math.sin(phi) ** 2 + 0.5) / (2 * math.sin(theta / 2))
+
+
+def screw_mismatch(pairs):
+    """A and B are the same screw seen from two frames: same angle, same slide along the axis, whatever X is.
+
+    Returns (n, 2): difference of the angles [rad] and of the slides [m]. Large rows are bad stations."""
+    out = []
+    for A, B in pairs:
+        a, b = rot_log(A[:3, :3]), rot_log(B[:3, :3])
+        na, nb = np.linalg.norm(a), np.linalg.norm(b)
+        out.append((na - nb, a @ A[:3, 3] / na - b @ B[:3, 3] / nb))
+    return np.array(out)
+
+
+def drop_bad_stations(T_bg, T_ct, sigma_rot, sigma_trans, limit=4.0):
+    """Remove the station with the worst median screw mismatch until every station is below `limit` sigmas."""
+    keep = list(range(len(T_bg)))
+    while len(keep) > 4:
+        score = []
+        for i in keep:
+            m = [screw_mismatch([(inv(T_bg[j]) @ T_bg[i], T_ct[j] @ inv(T_ct[i]))])[0] for j in keep if j != i]
+            score.append(np.median(np.linalg.norm(np.array(m) / (math.sqrt(2) * np.array([sigma_rot, sigma_trans])), axis=1)))
+        if max(score) < limit:
+            break
+        keep.pop(int(np.argmax(score)))
+    return keep
+# --8<-- [end:gain]
+
+
 # --8<-- [start:synth]
 X_TRUE = make(rot_exp(np.array([0.10, -0.15, math.pi / 2])), [-0.045, 0.012, 0.031])     # camera on the flange
 Y_TRUE = make(rot_exp(np.array([math.pi, 0.0, 0.0])), [0.25, 0.02, 0.0])                 # board on the table
@@ -264,6 +299,43 @@ def show_degenerate():
         print(f"    {name:30s}: rotation equation off by {rot:.1e}, translation equation by {1e3 * pos:.1e} mm")
 
 
+def show_gain(trials=400):
+    print("06.3 two motions: noise of X / noise of one motion, formula and simulation (noise on B only)")
+    sr, st = NOISE
+    for theta, phi in ((10, 90), (30, 90), (60, 90), (90, 90), (60, 30), (60, 10)):
+        th, ph, rot, pos = math.radians(theta), math.radians(phi), [], []
+        for k in range(trials):
+            rng, pairs, exact = np.random.default_rng(k), [], []
+            for a in ([1.0, 0, 0], [math.cos(ph), math.sin(ph), 0]):
+                A = make(rot_exp(th * np.array(a)), rng.uniform(-0.05, 0.05, 3))
+                B = inv(X_TRUE) @ A @ X_TRUE
+                pairs.append((A, B @ make(rot_exp(rng.normal(0, sr, 3)), np.zeros(3))))
+                exact.append((A, make(B[:3, :3], B[:3, 3] + rng.normal(0, st, 3))))
+            rot.append(rot_log(X_TRUE[:3, :3].T @ park_martin(pairs)[:3, :3]))
+            pos.append(solve_translation(X_TRUE[:3, :3], exact) - X_TRUE[:3, 3])
+        rms = [math.sqrt((np.array(v) ** 2).sum(1).mean()) for v in (rot, pos)]
+        print(f"  turn {theta:3d} deg, axes {phi:2d} deg apart: formula {noise_gain(th, ph):5.2f}, "
+              f"rotation {rms[0] / sr:5.2f}, translation {rms[1] / st:5.2f}")
+    print("06.3 12 stations, in two of them the arm moved before the picture (5 deg, 10 mm)")
+    raw, clean, found = [], [], 0
+    for k in range(40):
+        rng = np.random.default_rng(k)
+        G, C = observe(rng, stations(rng, 12), *NOISE)
+        for i in (2, 7):
+            G[i] = G[i] @ make(rot_exp(math.radians(5) * _unit(rng)), 0.010 * _unit(rng))
+        keep = drop_bad_stations(G, C, *NOISE)
+        found += 2 not in keep and 7 not in keep
+        raw.append(error(park_martin(motion_pairs(G, C))))
+        clean.append(error(park_martin(motion_pairs([G[i] for i in keep], [C[i] for i in keep]))))
+    print("  all stations: %.2f deg, %.1f mm" % tuple(np.median(raw, axis=0)) +
+          "; after the screw test: %.2f deg, %.1f mm" % tuple(np.median(clean, axis=0)) + f"; both found in {found} of 40 runs")
+
+
+def _unit(rng):
+    v = rng.normal(size=3)
+    return v / np.linalg.norm(v)
+
+
 def show_setups():
     print("06.3 the same solver for both setups")
     rng = np.random.default_rng(5)
@@ -277,7 +349,8 @@ def show_setups():
     print("  eye-to-hand, poses not inverted   : %.1f deg, %.0f mm" % error(X, T_bc))
 
 
-SECTIONS = dict(small=show_small, solve=show_solve, noise=show_noise, degenerate=show_degenerate, setups=show_setups)
+SECTIONS = dict(small=show_small, solve=show_solve, noise=show_noise, degenerate=show_degenerate, gain=show_gain,
+                setups=show_setups)
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or SECTIONS:

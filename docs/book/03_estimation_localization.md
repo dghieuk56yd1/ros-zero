@@ -1052,7 +1052,7 @@ $$
 =\text{const}-2\Big[\cos\theta\underbrace{\sum\mathbf a_i\cdot\mathbf b_i}_{A}+\sin\theta\underbrace{\sum(a_{ix}b_{iy}-a_{iy}b_{ix})}_{B}\Big]
 $$
 
-Ngoặc vuông lớn nhất khi $(\cos\theta,\sin\theta)$ cùng hướng $(A,B)$, nên $\boxed{\theta=\operatorname{atan2}(B,A)}$. Trong 3D dùng SVD của $\sum\mathbf b_i\mathbf a_i^\top$.
+Ngoặc vuông lớn nhất khi $(\cos\theta,\sin\theta)$ cùng hướng $(A,B)$, nên $\boxed{\theta=\operatorname{atan2}(B,A)}$. Trong 3D dùng SVD của $\sum\mathbf b_i\mathbf a_i^\top$, chứng minh ở [mục 06.3, bước 7](06_perception_microros.md#hand-eye).
 
 **Ba phương pháp còn lại** dùng Gauss–Newton. Với $\mathbf r_i=R\mathbf p_i$, đạo hàm của $\mathbf d_i$ theo $(t_x,t_y,\theta)$:
 

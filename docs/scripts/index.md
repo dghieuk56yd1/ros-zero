@@ -41,9 +41,9 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`test_planning_control.py`](test_planning_control.py) | Test cho `planning_control.py`; phần đối chiếu cần `ompl`, thiếu thì bỏ qua |
 | [`trajectory_optimal_control.py`](trajectory_optimal_control.py) | Phần quỹ đạo và điều khiển của file 05: quintic, B-spline, minimum-snap, TOTG, jerk-limited, PID, LQR và dự trữ ổn định, MPC cứng và mềm, CTC và cận sai số (cần numpy, chạy khoảng 10 s) |
 | [`test_trajectory_optimal_control.py`](test_trajectory_optimal_control.py) | Test cho `trajectory_optimal_control.py`; phần đối chiếu cần `scipy`, `toppra`, `ruckig`, `osqp`, thiếu thì bỏ qua |
-| [`handeye_axxb.py`](handeye_axxb.py) | Kiểm chứng $AX=XB$ cho [06. Thị giác và micro-ROS](../book/06_perception_microros.md): dữ liệu giả có nhiễu, Tsai–Lenz, Park–Martin, tinh chỉnh, suy biến (cần numpy, chạy khoảng 25 s) |
+| [`handeye_axxb.py`](handeye_axxb.py) | Kiểm chứng $AX=XB$ cho [06. Thị giác và micro-ROS](../book/06_perception_microros.md): dữ liệu giả có nhiễu, Tsai–Lenz, Park–Martin, tinh chỉnh, suy biến, hệ số nhiễu, loại trạm hỏng (cần numpy, chạy khoảng 25 s) |
 | [`test_handeye_axxb.py`](test_handeye_axxb.py) | Test cho `handeye_axxb.py`; phần đối chiếu cần OpenCV, thiếu thì bỏ qua |
-| [`perception_microros.py`](perception_microros.py) | Phần còn lại của file 06: hiệu chuẩn camera, EPnP, RANSAC, IBVS/PBVS, lọc pose, khung serial XRCE, ngắt encoder (cần numpy, chạy khoảng 1 phút) |
+| [`perception_microros.py`](perception_microros.py) | Phần còn lại của file 06: hiệu chuẩn camera, EPnP, P3P, RANSAC, IBVS/PBVS/2½D, lọc pose, khung serial XRCE, lọc đồng hồ, ngắt encoder (cần numpy, chạy khoảng 1.5 phút) |
 | [`test_perception_microros.py`](test_perception_microros.py) | Test cho `perception_microros.py`; phần đối chiếu cần OpenCV, thiếu thì bỏ qua |
 
 ```bash

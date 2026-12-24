@@ -3,16 +3,16 @@
 Hai đầu của chuỗi điều khiển nằm ở đây. Một đầu biến **điểm ảnh** thành tư thế 6D mà cánh tay dùng được. Đầu kia đưa **xung encoder** từ một con chip vài trăm kB RAM lên ROS 2 đúng giờ và không rớt.
 
 !!! info "Mức kiểm chứng"
-    - **Đã chạy**: các kết quả mô phỏng và ví dụ chính lấy từ [`handeye_axxb.py`](../scripts/handeye_axxb.py) và [`perception_microros.py`](../scripts/perception_microros.py), với 36 test. Các test đối chiếu với OpenCV: chiếu và khử méo, hiệu chuẩn Zhang, EPnP, hand-eye.
-    - **Đã chạy, không kèm code trong sách**: biên dịch file C gốc `stream_framing_protocol.c` của Micro XRCE-DDS Client. Bộ đóng khung trong sách cho đúng từng byte trên 500 gói, bộ tách khung cho cùng kết quả trên 180 luồng có và không có lỗi bit. Kích thước message đo bằng `rclpy` Humble.
+    - **Đã chạy**: các kết quả mô phỏng và ví dụ chính lấy từ [`handeye_axxb.py`](../scripts/handeye_axxb.py) và [`perception_microros.py`](../scripts/perception_microros.py), với 55 test. Các test đối chiếu với OpenCV: chiếu và khử méo, hiệu chuẩn Zhang, EPnP, P3P, hand-eye.
+    - **Đã chạy, không kèm code trong sách**: biên dịch file C gốc `stream_framing_protocol.c` của Micro XRCE-DDS Client. Bộ đóng khung trong sách cho đúng từng byte trên 500 gói, bộ tách khung cho cùng kết quả trên 180 luồng có và không có lỗi bit. Kích thước message đo bằng `rclpy` Humble. Client Micro XRCE-DDS thật nối với `micro_ros_agent` Humble thật qua một đường UDP cố ý làm trễ và làm mất gói, cả hai trên Linux ([mục 06.6](#micro-ros)). Thời gian chạy của OpenCV ở [mục 06.8](#choose).
     - **Chỉ đọc**: firmware của repo A và C, node thị giác của repo C, mã nguồn `rmw_microxrcedds`, `rclc` (nhánh `humble`), `micro_ros_platformio` đúng commit repo A dùng.
     - **Chỉ tra qua trích đoạn**: các bài báo và tài liệu ESP-IDF ở mục Nguồn.
     - **Chưa chạy**: camera thật, cánh tay thật, ESP32 thật. Các giá trị thời gian ngắt trên ESP32 là giả định, có ghi rõ tại chỗ.
 
 ```bash
 pip install numpy pytest
-python3 docs/scripts/handeye_axxb.py              # khoảng 25 giây; từng mục: small solve noise degenerate setups
-python3 docs/scripts/perception_microros.py       # khoảng 1 phút; từng mục: camera zhang pnp flat servo filter link isr
+python3 docs/scripts/handeye_axxb.py              # khoảng 25 giây; từng mục: small solve noise degenerate gain setups
+python3 docs/scripts/perception_microros.py       # khoảng 1.5 phút; từng mục: camera zhang pnp p3p flat servo filter moving link clock isr
 python3 -m pytest -q docs/scripts/test_handeye_axxb.py docs/scripts/test_perception_microros.py
 ```
 
@@ -92,6 +92,14 @@ $$
 
 Gọi $\mathbf e^{(i)}$ là sai số. Khai triển bậc một: $\mathbf e^{(i+1)}\approx(\mathbf I-\partial\mathbf d/\partial\mathbf x)\,\mathbf e^{(i)}$. Méo càng nhẹ thì $\partial\mathbf d/\partial\mathbf x$ càng gần $\mathbf I$ và lặp càng nhanh. Với ống kính fisheye, ma trận này không còn nhỏ và phép lặp phân kỳ: phải dùng mô hình khác.
 
+*Khi nào không thể khử méo.* Phần radial là $r_d=r(1+k_1r^2+k_2r^4+k_3r^6)$. Đảo ngược được khi $r_d$ còn tăng theo $r$. Nó quay đầu tại nghiệm dương nhỏ nhất của
+
+$$
+\boxed{\ \frac{dr_d}{dr}=1+3k_1r^2+5k_2r^4+7k_3r^6=0\ }
+$$
+
+Với $k_1=-0.30$ và các hệ số khác bằng 0: $r=\sqrt{1/0.9}=1.054$, tức tia lệch $46.5°$ khỏi trục quang. Vật nằm **ngoài** góc này được công thức chiếu ngược trở vào ảnh, thành những điểm ma. Với $k_1=-0.30$, $k_2=0.10$ phương trình $1-0.9r^2+0.5r^4=0$ vô nghiệm ($0.81-2<0$) nên không có nếp gấp. Hàm `fold_radius` tính con số này; trước khi chiếu điểm 3D lên ảnh, hãy bỏ mọi điểm có $\sqrt{x^2+y^2}$ lớn hơn nó.
+
 **Bước 5: hiệu chuẩn bằng bàn cờ phẳng (Zhang).** Đặt $z=0$ trên mặt bàn cờ. Với pose $(\mathbf R,\mathbf t)$, cột $\mathbf r_3$ nhân với 0 nên biến mất:
 
 $$
@@ -120,7 +128,21 @@ $$
 
 **Bước 7: ảnh nào không giúp gì.** Gộp hai ràng buộc thành một phương trình phức, với $\mathbf z=\mathbf h_1+i\,\mathbf h_2$: $\mathbf z^\top\mathbf B\mathbf z=0$. Xoay bàn cờ một góc $\alpha$ **trong mặt phẳng của nó** đổi $(\mathbf r_1,\mathbf r_2)$ thành tổ hợp $\cos\alpha,\sin\alpha$ của chúng, tức $\mathbf z'=e^{\mp i\alpha}\mathbf z$: phương trình y hệt cũ. Tịnh tiến chỉ đổi $\mathbf h_3$: cũng y hệt cũ. **Chỉ có nghiêng bàn cờ sang hướng khác mới thêm thông tin.**
 
-**Bước 8: tinh chỉnh.** Lời giải đóng bỏ qua méo, nên chỉ dùng làm điểm xuất phát. Kết quả cuối là bình phương tối thiểu trên sai số tính bằng điểm ảnh, ẩn gồm $\mathbf K$, méo và pose $\mathbf T_{ct,i}$ của mọi ảnh, $\pi$ là phép chiếu ở bước 1–3:
+**Bước 8: nghiêng bao nhiêu mới đủ.** Bàn cờ nửa cạnh $a$, cách camera $Z$, nghiêng $\theta$. Ảnh của nó chỉ cho ba con số: tỉ lệ $m=f/Z$, độ co $\cos\theta$, và độ hội tụ của hai cạnh song song $\kappa=a\sin\theta/Z$. Tìm $f$ thì phải tách $Z$ ra khỏi $m$, và chỉ $\kappa$ làm được:
+
+$$
+Z=\frac{a\sin\theta}{\kappa},\qquad f=mZ=\frac{m\,a\sin\theta}{\kappa}
+$$
+
+Lấy logarit rồi vi phân. $\theta$ lại suy từ độ co, $\delta\theta=-\delta(\cos\theta)/\sin\theta$:
+
+$$
+\frac{\delta f}f=\frac{\delta m}m-\frac{\cos\theta}{\sin^2\theta}\,\delta(\cos\theta)-\frac{Z}{a\sin\theta}\,\delta\kappa
+$$
+
+$\delta(\cdot)$ là sai số của từng con số đo. Số hạng giữa tăng theo $1/\theta^2$, số hạng cuối theo $1/\theta$. Nhìn thẳng ($\theta\to0$) thì $f$ hoàn toàn không xác định: vật to gấp đôi vì $f$ gấp đôi hay vì gần gấp đôi, ảnh y như nhau. Ở góc nhỏ, nghiêng gấp đôi có thể giảm sai số tới 4 lần, trong khi gấp đôi số ảnh chỉ giảm $\sqrt2$ lần. Bảng ở ví dụ số đo đúng điều này.
+
+**Bước 9: tinh chỉnh.** Lời giải đóng bỏ qua méo, nên chỉ dùng làm điểm xuất phát. Kết quả cuối là bình phương tối thiểu trên sai số tính bằng điểm ảnh, ẩn gồm $\mathbf K$, méo và pose $\mathbf T_{ct,i}$ của mọi ảnh, $\pi$ là phép chiếu ở bước 1–3:
 
 $$
 \min\ \sum_{i}\sum_{j}\big\lVert \mathbf u_{ij}-\pi(\mathbf K,\mathbf k,\mathbf T_{ct,i},\mathbf X_j)\big\rVert^2
@@ -190,6 +212,18 @@ Không có méo thì điểm ở $(446.83,163.10)$: lệch 1.74 px. Ở góc ả
 | 10, nghiêng tới 6° | không có nghiệm | | | | |
 
 Lời giải đóng sai 3 đến 10 % vì bỏ qua méo. Bộ 3 ảnh có rms **thấp nhất** nhưng $\sigma$ lớn nhất: ít dữ liệu thì khớp dễ hơn, không phải đúng hơn.
+
+**Góc nghiêng quyết định $f$.** 10 ảnh, 12 bộ mỗi dòng, xuất phát từ $\mathbf K$ đúng để chỉ đo lượng thông tin trong ảnh:
+
+| Nghiêng tối đa | $\sigma_f$ dự đoán | Sai số thật (rms) | Lệch độ sâu ở 0.3 m |
+|---|---|---|---|
+| 6° | 25.3 px | 19.5 px | 9.9 mm |
+| 11° | 7.5 px | 6.1 px | 2.9 mm |
+| 17° | 4.0 px | 3.2 px | 1.6 mm |
+| 34° | 1.9 px | 2.3 px | 0.7 mm |
+| 46° | 1.4 px | 1.6 px | 0.5 mm |
+
+Từ 6° lên 11° sai số giảm 3.4 lần, gần mức $1/\theta^2$ của bước 8. Từ 17° lên 34° chỉ còn 2.2 lần, đúng vùng $1/\theta$.
 
 ### 06.1.6. Bẫy hay gặp
 
@@ -285,9 +319,66 @@ $$
 \boxed{k=\frac{\ln(1-p)}{\ln(1-w^s)}}
 $$
 
-$k$ tăng theo hàm mũ của $s$, nên mẫu càng nhỏ càng tốt: P3P chỉ cần 3 cặp (thêm 1 cặp để chọn nghiệm). Code ở đây dùng 6 cặp vì EPnP không đồng phẳng cần vậy. $w$ không biết trước thì cập nhật từ mẫu tốt nhất hiện có.
+$k$ tăng theo hàm mũ của $s$, nên mẫu càng nhỏ càng tốt. EPnP không đồng phẳng cần $s=6$. Bước 7 cho cách chỉ dùng $s=3$. $w$ không biết trước thì cập nhật từ mẫu tốt nhất hiện có.
 
-**Bước 7: vật phẳng có hai nghiệm.** Lật pháp tuyến của marker qua tia nhìn thì bốn góc gần như không đổi chỗ trên ảnh. Khác biệt chỉ nằm ở phối cảnh, tỉ lệ với (cạnh marker)/(khoảng cách). Marker nhỏ, xa, gần vuông góc với tia nhìn: nhiễu góc lớn hơn khác biệt đó và nghiệm **sai** có thể khớp tốt hơn. Trên màn hình, trục của marker nhấp nháy lật qua lật lại.
+**Bước 7: P3P, pose từ đúng ba điểm.** Mỗi điểm ảnh cho một tia đơn vị $\mathbf j_i\propto(x_i,y_i,1)$. Ẩn là ba khoảng cách $s_1,s_2,s_3$ (m) từ tâm camera tới ba điểm. Biết trước ba cạnh của tam giác vật: $a=\lVert\mathbf X_2-\mathbf X_3\rVert$, $b=\lVert\mathbf X_1-\mathbf X_3\rVert$, $c=\lVert\mathbf X_1-\mathbf X_2\rVert$, và ba góc giữa các tia: $\cos\alpha=\mathbf j_2\cdot\mathbf j_3$, $\cos\beta=\mathbf j_1\cdot\mathbf j_3$, $\cos\gamma=\mathbf j_1\cdot\mathbf j_2$. Định lý cosin cho ba tam giác có đỉnh ở camera:
+
+$$
+\begin{aligned}
+s_2^2+s_3^2-2s_2s_3\cos\alpha&=a^2\\
+s_1^2+s_3^2-2s_1s_3\cos\beta&=b^2\\
+s_1^2+s_2^2-2s_1s_2\cos\gamma&=c^2
+\end{aligned}
+$$
+
+Đặt $u=s_2/s_1$, $v=s_3/s_1$, rồi chia phương trình thứ nhất và thứ ba cho phương trình thứ hai để bỏ $s_1$. Viết gọn $q(v)=1+v^2-2v\cos\beta$:
+
+$$
+u^2+v^2-2uv\cos\alpha=\frac{a^2}{b^2}\,q(v),\qquad 1+u^2-2u\cos\gamma=\frac{c^2}{b^2}\,q(v)
+$$
+
+Trừ hai phương trình, $u^2$ biến mất và $u$ còn **bậc một**:
+
+$$
+u=\frac{N(v)}{D(v)},\qquad N=\frac{a^2-c^2}{b^2}\,q(v)-v^2+1,\qquad D=2(\cos\gamma-v\cos\alpha)
+$$
+
+Thay vào phương trình thứ hai rồi nhân với $D^2$:
+
+$$
+\boxed{\ D^2+N^2-2\cos\gamma\,ND-\frac{c^2}{b^2}\,q\,D^2=0\ }
+$$
+
+$q$ và $N$ bậc 2, $D$ bậc 1, nên đây là đa thức **bậc 4** theo $v$: nhiều nhất 4 nghiệm. Mỗi nghiệm thực dương cho $s_1=b/\sqrt{q(v)}$, $s_2=us_1$, $s_3=vs_1$, tức tọa độ ba điểm trong frame camera, và pose là phép khớp hai tập ba điểm. Ba điểm không phân biệt được các nghiệm này. RANSAC phân biệt hộ: nghiệm nào được nhiều điểm khác ủng hộ thì giữ.
+
+**Bước 8: vật phẳng có hai nghiệm.** Lật pháp tuyến của marker qua tia nhìn thì bốn góc gần như không đổi chỗ trên ảnh. Tính xem "gần như" là bao nhiêu. Marker vuông cạnh $a$, cách $Z$, nghiêng $\varphi$ quanh trục $y$, bốn góc có dấu $(\epsilon_x,\epsilon_y)=(\pm1,\pm1)$. Độ sâu của góc là $Z+\epsilon_x\frac a2\sin\varphi$. Khai triển $1/(Z+\cdot)$ tới bậc một:
+
+$$
+x\approx\epsilon_x\frac{a\cos\varphi}{2Z}-\frac{a^2\sin\varphi\cos\varphi}{4Z^2},\qquad
+y\approx\epsilon_y\frac a{2Z}-\epsilon_x\epsilon_y\frac{a^2\sin\varphi}{4Z^2}
+$$
+
+Lật là đổi $\varphi\to-\varphi$. Phần đổi dấu của $x$ **giống nhau ở cả bốn góc**: chỉ là tịnh tiến ảnh, một pose dịch đi chút ít che được. Phần đổi dấu của $y$ có dấu $\epsilon_x\epsilon_y$, tức một cạnh dài ra còn cạnh kia ngắn lại (hình thang), không gì che được. Đó là bằng chứng duy nhất, đo bằng px:
+
+$$
+\boxed{\ \Delta=\frac{f\,a^2\sin\varphi}{2Z^2}\ }
+$$
+
+Bốn góc cộng lại dài $2\Delta$. Nghiệm sai khớp hơn khi nhiễu, chiếu lên hướng này, vượt quá nửa quãng đường, tức $\Delta$. Nhiễu góc có độ lệch chuẩn $\sigma$ px mỗi trục nên xác suất chọn nhầm $P_{flip}$ là
+
+$$
+P_{flip}\approx Q\Big(\frac\Delta\sigma\Big),\qquad Q(z)=P(\mathcal N(0,1)>z)
+$$
+
+Muốn nhầm dưới 0.13 % thì cần $\Delta\ge3\sigma$, tức $a\ge Z\sqrt{6\sigma/(f\sin\varphi)}$. Kích thước marker cần tăng **tỉ lệ** với khoảng cách. Dưới ngưỡng, trục của marker nhấp nháy lật qua lật lại trên màn hình.
+
+**Bước 9: sai số của pose nằm ở đâu.** Có $n$ điểm, nhiễu $\sigma$ px, $\rho$ (m) là khoảng cách rms từ các điểm tới tâm vật, đo **ngang** tia nhìn. Dịch ngang $\delta t_x$ làm mọi điểm ảnh trôi như nhau $\delta t_x/Z$: trung bình của $n$ phép đo. Dịch dọc $\delta Z$ làm mỗi điểm trôi $-x_i\,\delta Z/Z$, chỉ thấy được nhờ các điểm xa tâm:
+
+$$
+\boxed{\ \sigma_\perp=\frac{Z\,\sigma}{f\sqrt n},\qquad \sigma_Z=\frac{Z^2\,\sigma}{f\,\rho\,\sqrt n}=\frac Z\rho\,\sigma_\perp\ }
+$$
+
+Độ sâu kém hơn hướng ngang $Z/\rho$ lần, và tăng theo **bình phương** khoảng cách. Đây là hiệp phương sai nên đưa cho bộ lọc ở [mục 06.5](#pose6d), thay vì một $\sigma$ chung.
 
 ### 06.2.4. Pseudocode và code
 
@@ -296,8 +387,10 @@ EPnP(X, xy):   c = trọng tâm + trục chính ;  alpha = tọa độ barycentr
                v = 4 vector riêng nhỏ nhất của M'M
                với N = 1, 2, 3:  beta từ 6 khoảng cách ; Gauss-Newton ; R, t bằng SVD ; ghi sai số chiếu
                trả về pose có sai số nhỏ nhất
+P3P(3 cặp):    cosin giữa ba tia, ba cạnh -> đa thức bậc 4 theo v = s3/s1 -> tối đa 4 pose
 RANSAC:        k_cần = vô cùng
-               lặp tới k_cần:  pose = EPnP(6 cặp ngẫu nhiên) ; inlier = sai số < ngưỡng và Z > 0
+               lặp tới k_cần:  các pose = P3P(3 cặp ngẫu nhiên), hoặc EPnP(6 cặp)
+                               với mỗi pose: inlier = sai số < ngưỡng và Z > 0
                                nếu nhiều inlier hơn: giữ lại, tính lại k_cần
                trả về tinh_chỉnh(EPnP(inlier))
 ```
@@ -308,10 +401,22 @@ RANSAC:        k_cần = vô cùng
     --8<-- "docs/scripts/perception_microros.py:epnp"
     ```
 
+=== "P3P"
+
+    ```python title="docs/scripts/perception_microros.py"
+    --8<-- "docs/scripts/perception_microros.py:p3p"
+    ```
+
 === "RANSAC"
 
     ```python title="docs/scripts/perception_microros.py"
     --8<-- "docs/scripts/perception_microros.py:ransac"
+    ```
+
+=== "Dự đoán sai số"
+
+    ```python title="docs/scripts/perception_microros.py"
+    --8<-- "docs/scripts/perception_microros.py:pnpnoise"
     ```
 
 **Độ phức tạp.** EPnP $O(n)$. RANSAC $O(kn)$. Trên cùng 100 bộ dữ liệu có nhiễu, bản trong sách và `cv2.SOLVEPNP_EPNP` có sai số trung vị tương đương (20 điểm: 0.152° và 0.38 mm so với 0.158° và 0.42 mm).
@@ -323,7 +428,7 @@ RANSAC:        k_cần = vô cùng
 | Số inlier tối thiểu | $\ge2s$ | Đúng 6 inlier trong 50 điểm là trùng hợp, không phải pose |
 | Số lần thử tối đa | 1000 đến 2000 | Chặn thời gian xấu nhất |
 
-**Điều kiện thất bại**: điểm đồng phẳng đưa vào bản 4 điểm điều khiển (cần bản 3 điểm hoặc homography); dưới 40 % cặp đúng; điểm dồn vào một góc nhỏ của vật.
+**Điều kiện thất bại**: điểm đồng phẳng đưa vào bản 4 điểm điều khiển (cần bản 3 điểm hoặc homography); dưới 40 % cặp đúng với mẫu 6 điểm, dưới 20 % với P3P; ba điểm thẳng hàng trong mẫu P3P; điểm dồn vào một góc nhỏ của vật.
 
 ### 06.2.5. Ví dụ số
 
@@ -347,14 +452,31 @@ Vật 10 cm ở 0.35 m, nhiễu 0.5 px, trung vị 60 lần:
 
 Tính tay dòng 40 %: $w^s=0.6^6=0.04666$, $k=\ln0.01/\ln0.95334=4.605/0.04778=96$. Ở 60 %, 1 trong 20 lần chạy không ra pose vì chạm trần 2000 lần thử: lần đó tỉ lệ cặp sai thật cao hơn 60 %.
 
+**Đổi mẫu 6 điểm thành P3P**, cùng loại dữ liệu, số cặp sai đúng bằng tỉ lệ ghi trong bảng, thời gian của bản Python:
+
+| Cặp sai | P3P: số lần thử (công thức) | Thời gian | EPnP 6 điểm: số lần thử (công thức) | Thời gian |
+|---|---|---|---|---|
+| 20 % | 7 (6) | 15 ms | 16 (15) | 34 ms |
+| 40 % | 19 (19) | 33 ms | 97 (96) | 161 ms |
+| 60 % | 70 (70) | 68 ms | 1123 (1122) | 1880 ms |
+| 80 % | 574 (573) | 558 ms, đủ 20/20 lần đúng | cần 71 953 | 19/20 lần trượt ở trần 2000 |
+
+Sai số cuối cùng như nhau (0.15 đến 0.41 mm), vì cả hai đều kết thúc bằng EPnP và Gauss–Newton trên mọi inlier. Trên 2000 bộ ba điểm ngẫu nhiên, P3P trả hai pose ở 97.7 % số bộ và bốn pose ở 2.2 %; pose đúng luôn có mặt.
+
+**Độ sâu kém hơn bao nhiêu.** 30 điểm trong khối 10 cm ở 0.35 m, 0.5 px, 400 lần. Đo được $\sigma$ theo ba trục: 0.047, 0.043 và **0.336** mm. Công thức bước 9 với $\rho=0.041$ m: $\sigma_\perp=0.35\cdot0.5/(764\sqrt{30})=0.042$ mm, $\sigma_Z=0.042\cdot0.35/0.041=0.36$ mm.
+
 **Marker phẳng**, 4 góc, nhiễu 0.3 px, thử cả hai nghiệm rồi lấy cái khớp tốt hơn:
 
-| Marker | Nghiêng | Chọn nhầm nghiệm | Sai số nghiệm nhì / nghiệm nhất |
-|---|---|---|---|
-| 40 mm ở 0.5 m | 10° | **10.5 %** số ảnh | 1.5 |
-| 40 mm ở 0.5 m | 40° | 0 % | 8.5 |
-| 80 mm ở 0.3 m | 10° | 0 % | 1.0 (hai điểm xuất phát về cùng một nghiệm) |
-| 80 mm ở 0.3 m | 40° | 0 % | 88 |
+| Marker | Nghiêng | $\Delta$ | Chọn nhầm, dự đoán | Chọn nhầm, đo được | Sai số nghiệm nhì / nghiệm nhất |
+|---|---|---|---|---|---|
+| 40 mm ở 0.5 m | 10° | 0.42 px | 7.9 % | **10.5 %** số ảnh | 1.5 |
+| 40 mm ở 0.5 m | 20° | 0.84 px | 0.3 % | 0 % | 4.5 |
+| 40 mm ở 0.5 m | 40° | 1.57 px | 0 % | 0 % | 8.5 |
+| 40 mm ở 0.8 m | 20° | 0.33 px | 13.8 % | **15.0 %** số ảnh | 2.3 |
+| 80 mm ở 0.3 m | 10° | 4.72 px | 0 % | 0 % | 1.0 (hai điểm xuất phát về cùng một nghiệm) |
+| 80 mm ở 0.3 m | 40° | 17.5 px | 0 % | 0 % | 88 |
+
+Tính tay dòng đầu: $\Delta=764\cdot0.04^2\cdot\sin10°/(2\cdot0.5^2)=0.424$ px, $\Delta/\sigma=1.41$, $Q(1.41)=7.9$ %. Để nhầm dưới 0.13 % ở 0.5 m và 10° cần cạnh $0.5\sqrt{6\cdot0.3/(764\cdot0.1736)}=58$ mm.
 
 ### 06.2.6. Bẫy hay gặp
 
@@ -368,7 +490,7 @@ Tính tay dòng 40 %: $w^s=0.6^6=0.04666$, $k=\ln0.01/\ln0.95334=4.605/0.04778=9
 <details markdown="1">
 <summary markdown="span">1. Đổi EPnP 6 cặp bằng P3P 4 cặp, 60 % cặp sai. Số lần thử còn bao nhiêu?</summary>
 
-$w^s=0.4^4=0.0256$, $k=4.605/0.02593=178$ thay vì 1122.
+$w^s=0.4^4=0.0256$, $k=4.605/0.02593=178$ thay vì 1122. Cặp thứ tư ở đây chỉ để chọn nghiệm. Code trong sách để mọi điểm còn lại chọn hộ nên chỉ cần 3 cặp: 70 lần.
 
 </details>
 
@@ -446,7 +568,13 @@ $$
 \boxed{\ \boldsymbol\alpha=\mathbf R_X\,\boldsymbol\beta\ },\qquad \boldsymbol\alpha=\log\mathbf R_A,\quad\boldsymbol\beta=\log\mathbf R_B
 $$
 
-Hệ quả kiểm tra được ngay trên dữ liệu: $\lVert\boldsymbol\alpha\rVert=\lVert\boldsymbol\beta\rVert$. Hai góc quay khác nhau nhiều nghĩa là ghép nhầm trạm hoặc PnP lật mặt.
+*Hai con số không cần biết $\mathbf X$.* Mọi chuyển động cứng là một **đường vít**: quay góc $\theta$ quanh một trục và trượt một đoạn $d$ dọc trục đó. $\mathbf A$ và $\mathbf B$ là cùng một đường vít nhìn từ hai frame gắn cứng với nhau, nên $\theta$ và $d$ phải bằng nhau. Chứng minh cho $d$: gọi $\mathbf a,\mathbf b$ là hai trục đơn vị, $\mathbf a=\mathbf R_X\mathbf b$. Nhân $\mathbf a^\top$ vào phương trình tịnh tiến. Vế trái $\mathbf a^\top(\mathbf R_A-\mathbf I)\mathbf t_X=0$ vì $\mathbf R_A^\top\mathbf a=\mathbf a$. Còn lại $\mathbf a^\top\mathbf R_X\mathbf t_B=\mathbf a^\top\mathbf t_A$, mà $\mathbf a^\top\mathbf R_X=\mathbf b^\top$. ∎
+
+$$
+\boxed{\ \lVert\boldsymbol\alpha\rVert=\lVert\boldsymbol\beta\rVert,\qquad \mathbf a^\top\mathbf t_A=\mathbf b^\top\mathbf t_B\ }
+$$
+
+Kiểm tra được trên từng cặp trước khi giải gì cả. Trạm nào lệch với hầu hết các trạm khác là trạm hỏng: ghép nhầm ảnh, PnP lật mặt, tay còn rung lúc chụp. `drop_bad_stations` làm việc này.
 
 **Bước 6: Tsai–Lenz.** Tìm trục và góc của $\mathbf R_X$ qua vector $\mathbf p=\tan(\theta/2)\,\mathbf n$. Công thức Cayley viết phép quay theo $\mathbf p$:
 
@@ -462,7 +590,15 @@ $$
 \boxed{\ [\mathbf P_A+\mathbf P_B]_\times\,\mathbf p=\mathbf P_B-\mathbf P_A\ }
 $$
 
-**Tuyến tính** theo $\mathbf p$. Ma trận phản đối xứng chỉ có hạng 2 nên một cặp là chưa đủ; xếp từ hai cặp trở lên rồi giải bình phương tối thiểu. Đổi về ma trận quay với $\mathbf P=2\mathbf p/\sqrt{1+\lVert\mathbf p\rVert^2}$:
+*Vì sao công thức Cayley đúng.* Vector dọc $\mathbf n$ bị $[\mathbf p]_\times$ biến thành 0 nên giữ nguyên, đúng như phép quay quanh $\mathbf n$. Trong mặt phẳng vuông góc với $\mathbf n$, $[\mathbf n]_\times$ là phép xoay 90°, tức phép nhân với $i$ nếu coi mặt phẳng đó là mặt phẳng phức. Đặt $\tau=\tan(\theta/2)$:
+
+$$
+\frac{1+i\tau}{1-i\tau}=\frac{\cos\frac\theta2+i\sin\frac\theta2}{\cos\frac\theta2-i\sin\frac\theta2}=e^{i\theta}
+$$
+
+đúng là xoay góc $\theta$. ∎ Phương trình trong khung luôn có nghiệm khi không có nhiễu: $\lVert\mathbf P_A\rVert=\lVert\mathbf P_B\rVert$ nên $(\mathbf P_A+\mathbf P_B)\cdot(\mathbf P_B-\mathbf P_A)=0$, vế phải nằm đúng trong tập giá trị của $[\mathbf P_A+\mathbf P_B]_\times$.
+
+Phương trình này **tuyến tính** theo $\mathbf p$. Ma trận phản đối xứng chỉ có hạng 2 nên một cặp là chưa đủ; xếp từ hai cặp trở lên rồi giải bình phương tối thiểu. Đổi về ma trận quay với $\mathbf P=2\mathbf p/\sqrt{1+\lVert\mathbf p\rVert^2}$:
 
 $$
 \mathbf R_X=\Big(1-\tfrac{\lVert\mathbf P\rVert^2}2\Big)\mathbf I+\tfrac12\Big(\mathbf P\mathbf P^\top+\sqrt{4-\lVert\mathbf P\rVert^2}\,[\mathbf P]_\times\Big)
@@ -483,6 +619,19 @@ Phân tích $\mathbf M=\mathbf U\boldsymbol\Sigma\mathbf V^\top$, đáp số là
 $$
 \boxed{\ \mathbf R_X=\mathbf U\operatorname{diag}(1,1,\det\mathbf U\mathbf V^\top)\,\mathbf V^\top\ }
 $$
+
+*Chứng minh.* Đặt $\mathbf W=\mathbf V^\top\mathbf R^\top\mathbf U$, một ma trận trực giao. Khi đó $\operatorname{tr}(\mathbf R^\top\mathbf M)=\operatorname{tr}(\mathbf R^\top\mathbf U\boldsymbol\Sigma\mathbf V^\top)=\sum_i\sigma_iW_{ii}$ với $\sigma_1\ge\sigma_2\ge\sigma_3\ge0$. Mọi phần tử của ma trận trực giao đều không quá 1. $\det\mathbf W=\det\mathbf U\mathbf V^\top$ cố định, nên có hai trường hợp:
+
+- $\det=+1$: tổng nhỏ hơn hoặc bằng $\sigma_1+\sigma_2+\sigma_3$, đạt được khi $\mathbf W=\mathbf I$, tức $\mathbf R=\mathbf U\mathbf V^\top$.
+- $\det=-1$: $-\mathbf W$ là phép quay, vết của phép quay là $1+2\cos\psi\ge-1$, nên $\operatorname{tr}\mathbf W\le1$. Tách tổng ra:
+
+    $$
+    \sum_i\sigma_iW_{ii}=\sigma_3\operatorname{tr}\mathbf W+(\sigma_1-\sigma_3)W_{11}+(\sigma_2-\sigma_3)W_{22}\le\sigma_1+\sigma_2-\sigma_3
+    $$
+
+    đạt được khi $\mathbf W=\operatorname{diag}(1,1,-1)$: hy sinh đúng hướng ít thông tin nhất. ∎
+
+Đây cũng là chứng minh còn thiếu của bước khớp hai tập điểm 3D ở [mục 03.8](03_estimation_localization.md#scan-matching): cùng một $\mathbf M$, chỉ thay $\boldsymbol\alpha_i,\boldsymbol\beta_i$ bằng tọa độ điểm đã trừ trọng tâm.
 
 Bài báo gốc viết dạng $(\mathbf M^\top\mathbf M)^{-1/2}\mathbf M^\top$ (với $\mathbf M$ của họ là chuyển vị của $\mathbf M$ ở đây). Dạng SVD tương đương và vẫn chạy khi $\mathbf M$ có hạng 2, tức khi chỉ có đúng hai cặp. Không có tham số hóa nào bị vô cùng, nên không có góc $\mathbf R_X$ nào là xấu.
 
@@ -514,9 +663,27 @@ $$
 \sigma_{min}\Big(\tfrac1{\sqrt n}\,[\mathbf R_{A,1}-\mathbf I;\ \dots;\ \mathbf R_{A,n}-\mathbf I]\Big)
 $$
 
-$\sigma_2$ là giá trị kỳ dị **thứ hai** (hai trục đủ khóa phép quay nên không cần thứ ba). Với góc nhỏ, $\lVert\mathbf R_A-\mathbf I\rVert\approx$ góc quay, nên sai số của $\mathbf t_X$ tỉ lệ nghịch với **góc quay giữa các trạm**.
+$\sigma_2$ là giá trị kỳ dị **thứ hai** (hai trục đủ khóa phép quay nên không cần thứ ba).
 
-**Bước 11: tinh chỉnh chung.** Hai bước đẩy sai số quay sang tịnh tiến, và các cặp dùng chung trạm nên nhiễu của chúng tương quan. Tối ưu trực tiếp trên từng **trạm**, với hai ẩn $\mathbf X$ và $\mathbf Y=\mathbf T_{bt}$:
+**Bước 11: chuyển động nào tốt nhất.** Xét đúng hai chuyển động, cùng góc quay $\theta$, hai trục đơn vị $\mathbf a_1,\mathbf a_2$ lệch nhau góc $\varphi$. Từ $\mathbf R+\mathbf R^\top=2\cos\theta\,\mathbf I+2(1-\cos\theta)\,\mathbf a\mathbf a^\top$:
+
+$$
+(\mathbf R_A-\mathbf I)^\top(\mathbf R_A-\mathbf I)=2\mathbf I-\mathbf R_A-\mathbf R_A^\top=4\sin^2\tfrac\theta2\,(\mathbf I-\mathbf a\mathbf a^\top)
+$$
+
+Cộng hai chuyển động, ma trận thông tin của $\mathbf t_X$ là $4\sin^2\frac\theta2\,(2\mathbf I-\mathbf a_1\mathbf a_1^\top-\mathbf a_2\mathbf a_2^\top)$. Ma trận trong ngoặc có ba trị riêng $2$, $1-\cos\varphi$, $1+\cos\varphi$. Vết của nghịch đảo là $\frac12+\frac1{1-\cos\varphi}+\frac1{1+\cos\varphi}=\frac12+\frac2{\sin^2\varphi}$. Vậy nhiễu $\sigma$ mỗi trục trên phép đo chuyển động trở thành sai số rms của $\mathbf X$ bằng $g\,\sigma$ với
+
+$$
+\boxed{\ g(\theta,\varphi)=\frac{1}{2\sin(\theta/2)}\sqrt{\frac2{\sin^2\varphi}+\frac12}\ }
+$$
+
+Phép quay $\mathbf R_X$ cho **cùng** hệ số: nhiễu quay $\sigma$ trên $\mathbf R_B$ làm $\boldsymbol\beta$ lệch ngang $\sigma\frac{\theta/2}{\sin(\theta/2)}$, chia cho độ dài $\theta$ còn đúng $\sigma/(2\sin\frac\theta2)$. Ba kết luận:
+
+- **Quay thật nhiều**: $1/(2\sin\frac\theta2)$ giảm tới tận 180°. Từ 10° lên 60° lợi 5.7 lần.
+- **Hai trục vuông góc**: $\varphi=90°$ là tốt nhất. Lệch 30° thì tệ gấp 1.8 lần, lệch 10° thì 5.2 lần.
+- **Dịch thật ít**: sai số quay $\delta$ của $\mathbf R_X$ nhân với cánh tay đòn $\lVert\mathbf t_B\rVert$ rồi cộng vào phương trình tịnh tiến. Quay camera quanh bàn cờ mà vẫn ở gần nó.
+
+**Bước 12: tinh chỉnh chung.** Hai bước đẩy sai số quay sang tịnh tiến, và các cặp dùng chung trạm nên nhiễu của chúng tương quan. Tối ưu trực tiếp trên từng **trạm**, với hai ẩn $\mathbf X$ và $\mathbf Y=\mathbf T_{bt}$:
 
 $$
 \min_{\mathbf X,\mathbf Y}\sum_i\Big\lVert\log\big(\mathbf T_{ct,i}^{-1}\,\mathbf X^{-1}\,\mathbf T_{bg,i}^{-1}\,\mathbf Y\big)\Big\rVert^2_{\boldsymbol\Sigma_i^{-1}}
@@ -530,6 +697,7 @@ $\boldsymbol\Sigma_i$ là hiệp phương sai của PnP. Trong code, phần quay
 di chuyển tay tới n >= 10 trạm, nghiêng camera quanh ít nhất hai trục, dừng hẳn rồi mới chụp
 với mỗi trạm:  ghi T_bg (khớp), T_ct (PnP)              # eye-to-hand: dùng nghịch đảo của T_bg
 với mỗi cặp (i, j):  A = inv(T_bg_j) T_bg_i ;  B = T_ct_j inv(T_ct_i)
+bỏ trạm có góc hoặc bước trượt của A và B lệch quá 4 sigma với đa số trạm khác
 nếu mức kích thích < 0.2: dừng, báo thiếu chuyển động
 R_X = SVD của tổng log(A) log(B)'                       # Park-Martin
 t_X = bình phương tối thiểu (R_A - I) t = R_X t_B - t_A
@@ -565,6 +733,12 @@ kiểm tra bằng các trạm KHÔNG dùng để giải
 
     ```python title="docs/scripts/handeye_axxb.py"
     --8<-- "docs/scripts/handeye_axxb.py:excite"
+    ```
+
+=== "Hệ số nhiễu, loại trạm hỏng"
+
+    ```python title="docs/scripts/handeye_axxb.py"
+    --8<-- "docs/scripts/handeye_axxb.py:gain"
     ```
 
 === "Dữ liệu giả"
@@ -635,6 +809,34 @@ Cặp 1 cho $t_y=0$, $t_z=0.03$ và **không nói gì về $t_x$**, đúng là t
 - Tsai và Park gần như ngang nhau khi dữ liệu tốt. Khác biệt lớn nằm ở bước tinh chỉnh.
 - Cho cánh tay thêm nhiễu 0.5° và 2 mm: sai số chỉ tăng lên 0.8°, 3.9 mm nhưng $\chi^2$ nhảy từ 0.9 lên **6.3**. Con số này tố cáo cánh tay.
 
+**Kiểm tra hệ số $g$** của bước 11, hai chuyển động, 400 lần, chỉ gây nhiễu trên $\mathbf B$:
+
+| Góc quay $\theta$ | Hai trục lệch $\varphi$ | Công thức | Đo: quay | Đo: tịnh tiến |
+|---|---|---|---|---|
+| 10° | 90° | 9.07 | 9.26 | 8.79 |
+| 30° | 90° | 3.05 | 3.10 | 2.94 |
+| 60° | 90° | 1.58 | 1.60 | 1.52 |
+| 90° | 90° | 1.12 | 1.13 | 1.08 |
+| 60° | 30° | 2.92 | 2.98 | 2.81 |
+| 60° | 10° | 8.17 | 8.41 | 7.90 |
+
+Tính tay dòng 3: $\sin30°=0.5$, $\sqrt{2+0.5}=1.58$, chia cho $2\cdot0.5$ được 1.58. $\mathbf B$ nhiễu 0.3° mỗi trục thì $\mathbf R_X$ sai 0.47° (rms) chỉ với hai chuyển động.
+
+**Trạm hỏng.** 12 trạm, trong đó 2 trạm tay đã nhúc nhích 5° và 10 mm trước khi chụp, trung vị 40 lần. Giải thẳng: 1.61°, 4.8 mm. Loại trạm bằng phép thử đường vít rồi mới giải: **0.40°, 2.1 mm**, cả 40 lần đều tìm ra đúng hai trạm hỏng.
+
+**Năm phương pháp của OpenCV** trên cùng 100 bộ dữ liệu, 12 trạm, nhiễu 0.3° và 1 mm:
+
+| Phương pháp | Trung vị | 95 % số lần dưới | Thời gian |
+|---|---|---|---|
+| `TSAI` | 0.39°, 2.1 mm | 0.77°, 4.0 mm | 1.3 ms |
+| `PARK` | 0.36°, 2.1 mm | 0.66°, 3.8 mm | 1.8 ms |
+| `HORAUD` (quaternion) | 0.36°, 2.1 mm | 0.66°, 3.8 mm | 1.5 ms |
+| `ANDREFF` (tuyến tính, giải chung) | 0.36°, **25 mm** | 0.66°, 41 mm | 4.2 ms |
+| `DANIILIDIS` (dual quaternion, giải chung) | 0.39°, 2.3 mm | 0.76°, 4.3 mm | 1.7 ms |
+| Park rồi tinh chỉnh theo trạm (bản Python trong sách) | **0.33°, 1.5 mm** | 0.62°, 2.9 mm | 33 ms |
+
+Chọn phương pháp đóng nào gần như không quan trọng, trừ `ANDREFF` trong bản OpenCV này (5.1.0) sai tịnh tiến gấp mười lần. Bước tinh chỉnh thì đáng: tịnh tiến tốt hơn 30 %.
+
 **Suy biến**, 10 trạm, cùng mức nhiễu:
 
 | Chuyển động | Tsai–Lenz | Park–Martin | Tinh chỉnh | Kích thích |
@@ -649,7 +851,7 @@ Dòng đầu, tinh chỉnh ra 0.69° vì phương trình tịnh tiến giữ đ�
 ### 06.3.6. Bẫy hay gặp
 
 - **Quên nghịch đảo ở eye-to-hand.** Hàm không báo lỗi, chỉ trả số vô nghĩa: trong thử nghiệm là 177° và 759 mm.
-- **Nhầm chiều $\mathbf T_{ct}$.** `solvePnP` trả $\mathbf T_{ct}$ (bàn cờ → camera). TF `lookup_transform("camera", "marker")` cũng là $\mathbf T_{ct}$. Đảo nhầm một trong hai thì $\lVert\boldsymbol\alpha\rVert=\lVert\boldsymbol\beta\rVert$ vẫn đúng, nên phép kiểm tra góc **không** bắt được lỗi này. $\chi^2$ thì có: cùng bộ dữ liệu, đảo nhầm cho $\chi^2$ trên bậc tự do khoảng 1700.
+- **Nhầm chiều $\mathbf T_{ct}$.** `solvePnP` trả $\mathbf T_{ct}$ (bàn cờ → camera). TF `lookup_transform("camera", "marker")` cũng là $\mathbf T_{ct}$. Đảo nhầm một trong hai thì cả hai bất biến của đường vít vẫn đúng (chuyển động đảo chỉ là cùng đường vít nhìn từ frame khác, đi ngược chiều), nên phép kiểm tra trước khi giải **không** bắt được lỗi này. $\chi^2$ thì có: cùng bộ dữ liệu, đảo nhầm cho $\chi^2$ trên bậc tự do khoảng 1700.
 - **Frame mặt bích lạ.** $\mathbf X$ đo từ đúng link đã đưa vào $\mathbf T_{bg}$. Repo C gắn camera vào `link5` (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:220-222`), không phải đầu kẹp.
 - **Frame quang học.** Kết quả là pose của `camera_optical_frame`. Muốn điền vào URDF thì nhân thêm nghịch đảo của phép xoay `camera_optical_joint` (dòng 225-227).
 - **Kiểm tra bằng chính dữ liệu đã giải.** Giữ lại vài trạm. Hoặc chạm đầu kẹp vào một góc bàn cờ và so với dự đoán.
@@ -674,6 +876,13 @@ Chưa chắc. Sai lệch nhỏ hơn nhiều so với $\sigma$ đã khai: hoặc 
 <summary markdown="span">3. Vì sao nhiều cặp có góc quay nhỏ kéo kết quả xấu đi, và xử lý thế nào?</summary>
 
 Trục của phép quay nhỏ rất nhiễu: hướng sai cỡ $\sigma/\theta$. Tsai–Lenz và Park–Martin đã tự giảm trọng số theo góc vì độ dài vector tỉ lệ với góc. Có thể lọc hẳn bằng `min_angle` trong `motion_pairs`, hoặc dùng bước tinh chỉnh theo trạm.
+
+</details>
+
+<details markdown="1">
+<summary markdown="span">4. Kế hoạch A: hai chuyển động quay 20°, trục vuông góc. Kế hoạch B: quay 60°, hai trục chỉ lệch 30°. Chọn kế hoạch nào?</summary>
+
+Hệ số $g$ của bước 11. A: $1.58/(2\sin10°)=4.55$. B: $\sqrt{2/0.25+0.5}/(2\sin30°)=2.92$. Chọn B: góc quay lớn bù được trục chưa vuông góc. Tốt nhất vẫn là quay 60° với trục vuông góc, $g=1.58$.
 
 </details>
 
@@ -727,7 +936,19 @@ $$
 
 Mũ trên $\hat{\mathbf L}$ nhắc rằng $Z$ phải ước lượng. Một điểm cho 2 phương trình, cần ít nhất 3 điểm cho 6 bậc tự do, thực tế dùng 4. Gắn vào tay máy thì thay bằng $\dot{\mathbf q}=-\lambda(\hat{\mathbf L}\mathbf J_c)^+\mathbf e$, với $\mathbf J_c$ là [Jacobian](02_kinematics_dynamics.md#jacobian) của camera viết trong frame quang học.
 
-**Bước 4: sai độ sâu có sao không?** Giả sử mọi điểm bị ước lượng $\hat Z=\eta Z$. Với chuyển động tịnh tiến, $\hat{\mathbf L}=\mathbf L/\eta$ nên $\dot{\mathbf e}=-\eta\lambda\,\mathbf e$. Sai số **vẫn về 0**, chỉ đổi tốc độ. Khi có cả quay, sai $\eta$ làm hai phần tịnh tiến và quay phối hợp lệch nhau nên thường chậm hơn, nhưng đích không đổi vì $\mathbf e=\mathbf 0$ vẫn cho lệnh bằng 0. Đây là sức mạnh của IBVS.
+**Bước 4: sai độ sâu có làm mất ổn định không?** Gọi $\boldsymbol\delta\in\mathbb R^6$ là lệch nhỏ của camera so với đích (3 số tịnh tiến, 3 số quay, trong frame camera). Gần đích $\mathbf e\approx\mathbf L\boldsymbol\delta$ và $\dot{\boldsymbol\delta}$ chính là twist của camera, nên vòng kín là
+
+$$
+\dot{\boldsymbol\delta}=-\lambda\,\hat{\mathbf L}^+\mathbf L\,\boldsymbol\delta
+$$
+
+Mọi điểm bị ước lượng $\hat Z=\eta Z$ thì ba cột tịnh tiến của $\hat{\mathbf L}$ chia cho $\eta$, ba cột quay giữ nguyên: $\hat{\mathbf L}=\mathbf L\,\mathbf D$ với $\mathbf D=\operatorname{diag}(\frac1\eta\mathbf I_3,\mathbf I_3)$. $\mathbf L$ đủ hạng cột nên $\hat{\mathbf L}^+=\mathbf D^{-1}\mathbf L^+$, suy ra
+
+$$
+\boxed{\ \hat{\mathbf L}^+\mathbf L=\operatorname{diag}(\eta,\eta,\eta,1,1,1)\ }
+$$
+
+Mọi trị riêng đều dương với **mọi** $\eta>0$: luôn ổn định, phần tịnh tiến hội tụ với tốc độ $\eta\lambda$, phần quay với tốc độ $\lambda$. ∎ Đích cũng không đổi, vì $\mathbf e=\mathbf 0$ cho lệnh bằng 0 dù $\hat Z$ là gì. Đây là sức mạnh của IBVS. Chứng minh này chỉ đúng **quanh đích**. Ở xa thì yếu hơn. Dù độ sâu đúng hoàn toàn, với 4 điểm $\mathbf L\mathbf L^+$ chỉ là phép chiếu cỡ $8\times8$ có hạng 6, nên $\frac{d}{dt}\frac12\lVert\mathbf e\rVert^2=-\lambda\lVert\mathbf L\mathbf L^+\mathbf e\rVert^2\le0$: sai số không tăng, nhưng có thể dừng lại ở $\mathbf e\ne\mathbf 0$ (bước 7).
 
 **Bước 5: vì sao IBVS lùi camera khi phải xoay.** Đặt camera đúng khoảng cách, chỉ bị xoay thừa góc $\theta$ quanh trục quang. Khi đó $\mathbf s_i-\mathbf s_i^*=(1-\cos\theta)\,\mathbf s_i+\sin\theta\,(y_i,-x_i)^\top$. So với $\mathbf L$: cột $v_z$ là $\mathbf s_i/Z$ và cột $\omega_z$ đúng là $(y_i,-x_i)^\top$. Với bốn góc của hình vuông, các cột còn lại trực giao với hai trường vector này, nên
 
@@ -738,17 +959,51 @@ $$
 - Mọi $\theta\ne0$ đều cho $v_z<0$: camera **luôn lùi**, dù chỉ cần xoay tại chỗ.
 - Tại $\theta=180°$: $\omega_z=0$, $v_z=-2\lambda Z$. Camera chỉ lùi thẳng ra xa và không hề xoay. Bốn góc muốn đổi chỗ theo đường thẳng, tức đi qua tâm ảnh, mà cách duy nhất là lùi ra vô cùng.
 
+*Cách chữa: lấy trung bình hai ma trận.* $\mathbf L$ ở vị trí hiện tại chỉ biết hướng tiếp tuyến lúc này, $\mathbf L^*$ chỉ biết hướng lúc tới đích. Dùng $\frac12(\mathbf L+\mathbf L^*)$. Gọi $\mathbf m_i=\frac12(\mathbf s_i+\mathbf s_i^*)$ và $\mathbf J(x,y)=(y,-x)$. Từ công thức của $\mathbf s_i-\mathbf s_i^*$ viết theo $\mathbf s_i^*$ (là $(\cos\theta-1)\mathbf s_i^*+\sin\theta\,\mathbf J\mathbf s_i^*$) và $\tan\frac\theta2\sin\theta=1-\cos\theta$:
+
+$$
+2\tan\tfrac\theta2\,\mathbf J\mathbf m_i=\tan\tfrac\theta2\big[(1+\cos\theta)\mathbf J\mathbf s_i^*-\sin\theta\,\mathbf s_i^*\big]=\sin\theta\,\mathbf J\mathbf s_i^*-(1-\cos\theta)\mathbf s_i^*=\mathbf s_i-\mathbf s_i^*
+$$
+
+Vế trái là đúng cột $\omega_z$ của ma trận trung bình nhân với $2\tan\frac\theta2$. Sai số nằm trọn trong một cột, nên
+
+$$
+\boxed{\ v_z=0,\qquad \omega_z=-2\lambda\tan\tfrac\theta2\ }
+$$
+
+Camera xoay tại chỗ, không lùi. ∎ Cái giá: cần độ sâu **hiện tại** của từng điểm, và lệnh tiến ra vô cùng khi $\theta\to180°$, nên phải chặn tốc độ.
+
 **Bước 6: PBVS.** Gọi $(\mathbf R,\mathbf t)$ là pose của camera hiện tại trong frame camera **đích**, $\theta\mathbf u=\log\mathbf R$:
 
 $$
 \mathbf v=-\lambda\,\mathbf R^\top\mathbf t,\qquad \boldsymbol\omega=-\lambda\,\theta\mathbf u
 $$
 
-Khi đó $\dot{\mathbf t}=\mathbf R\mathbf v=-\lambda\mathbf t$: gốc camera đi **đường thẳng**, góc quay giảm đều quanh trục cố định. Quay và tịnh tiến tách rời, không có kỳ dị cho tới $\theta=180°$. Cái giá: không có gì trong công thức nhắc tới ảnh, nên vật có thể ra khỏi khung hình giữa đường.
+Khi đó $\dot{\mathbf t}=\mathbf R\mathbf v=-\lambda\mathbf t$: gốc camera đi **đường thẳng**. Quay với $\boldsymbol\omega$ dọc theo chính trục $\mathbf u$ không làm trục đổi hướng, chỉ làm góc giảm: $\dot\theta=-\lambda\theta$. Lấy $V=\frac12(\lVert\mathbf t\rVert^2+\theta^2)$ thì
+
+$$
+\dot V=-\lambda(\lVert\mathbf t\rVert^2+\theta^2)=-2\lambda V\ \Rightarrow\ V(t)=V(0)\,e^{-2\lambda t}
+$$
+
+Hội tụ mũ từ **mọi** vị trí có $\theta<180°$, không chỉ quanh đích. ∎ Điều kiện là pose đúng. Cái giá: không có gì trong công thức nhắc tới ảnh, nên vật có thể ra khỏi khung hình giữa đường.
 
 **Bước 7: kỳ dị của IBVS.** Ba điểm cho $\mathbf L$ cỡ $6\times6$, nhưng $\det\mathbf L=0$ khi tâm camera nằm trên **mặt trụ** đi qua ba điểm và vuông góc với mặt phẳng của chúng. Thêm điểm thứ tư thì mất kỳ dị này, đổi lại 8 phương trình cho 6 ẩn: có thể tồn tại cực tiểu cục bộ $\mathbf L^+\mathbf e=\mathbf 0$ với $\mathbf e\ne\mathbf 0$. Ngoài ra còn kỳ dị của chính cánh tay ([mục 02.3](02_kinematics_dynamics.md#singularity)).
 
-**Bước 8: trễ giới hạn $\lambda$.** Ảnh chụp, nén, nhận dạng, truyền lệnh mất tổng cộng $\tau$ giây. Vòng kín trở thành $\dot e(t)=-\lambda\,e(t-\tau)$, phương trình đặc trưng $s+\lambda e^{-s\tau}=0$:
+**Bước 8: 2½D, lấy phần tốt của cả hai.** Góc quay lấy từ pose như PBVS, $\boldsymbol\omega=-\lambda\,\theta\mathbf u$. Vị trí lấy từ **một** điểm ảnh $(x,y)$ của vật và tỉ số độ sâu $\zeta=\ln(Z/Z^*)$. Đạo hàm của $\zeta$ là $\dot Z/Z$, đã có ở bước 1: $\dot\zeta=-v_z/Z-y\,\omega_x+x\,\omega_y$. Xếp ba hàng:
+
+$$
+\begin{bmatrix}\dot x\\ \dot y\\ \dot\zeta\end{bmatrix}=\underbrace{\frac1Z\begin{bmatrix}-1&0&x\\0&-1&y\\0&0&-1\end{bmatrix}}_{\mathbf L_v}\mathbf v+\underbrace{\begin{bmatrix}xy&-(1+x^2)&y\\1+y^2&-xy&-x\\-y&x&0\end{bmatrix}}_{\mathbf L_\omega}\boldsymbol\omega
+$$
+
+Đặt đạo hàm của $\mathbf e_v=(x-x^*,\,y-y^*,\,\zeta)$ bằng $-\lambda\mathbf e_v$ rồi giải cho $\mathbf v$:
+
+$$
+\boxed{\ \mathbf v=-\mathbf L_v^{-1}(\lambda\,\mathbf e_v+\mathbf L_\omega\boldsymbol\omega),\qquad \det\mathbf L_v=-\frac1{Z^3}\ne0\ }
+$$
+
+$\mathbf L_v$ là tam giác nên **không bao giờ** kỳ dị. Điểm đã chọn đi thẳng trên ảnh và không ra khỏi khung, camera không bỏ chạy khi phải xoay. Các điểm khác của vật thì không được bảo đảm, nên chọn điểm ở giữa vật.
+
+**Bước 9: trễ giới hạn $\lambda$.** Ảnh chụp, nén, nhận dạng, truyền lệnh mất tổng cộng $\tau$ giây. Vòng kín trở thành $\dot e(t)=-\lambda\,e(t-\tau)$, phương trình đặc trưng $s+\lambda e^{-s\tau}=0$:
 
 - Biên ổn định: đặt $s=j\Omega$, được $\Omega=\lambda$, $\Omega\tau=\pi/2$. Ổn định khi $\lambda\tau<\pi/2$.
 - Không vọt lố: cần nghiệm thực, $\lambda=-s\,e^{s\tau}$ có giá trị lớn nhất $1/(e\tau)$ tại $s=-1/\tau$.
@@ -768,7 +1023,7 @@ $$
 | Kỳ dị | $\mathbf L$ mất hạng, cực tiểu cục bộ | Chỉ tại $\theta=180°$; nhưng pose từ PnP có thể lật |
 | Cần | Độ sâu thô | Pose 6D đầy đủ, mô hình vật, hiệu chuẩn tốt |
 
-Cách lai: **2½D** (dùng góc quay từ pose, vị trí từ ảnh), hoặc tách $\omega_z$ và $v_z$ ra khỏi IBVS và điều khiển riêng bằng góc và diện tích của vật.
+Cách lai: **2½D** ở bước 8, IBVS với ma trận trung bình ở bước 5, hoặc tách $\omega_z$ và $v_z$ ra khỏi IBVS và điều khiển riêng bằng góc và diện tích của vật.
 
 ### 06.4.4. Pseudocode và code
 
@@ -820,14 +1075,18 @@ Tịnh tiến 1 cm/s theo $x$ làm ảnh trôi $0.01\cdot3.333\cdot764=25$ px/s.
 |---|---|---|---|---|
 | Lệch 24 cm, nghiêng 30° | IBVS | 0.75 | 0.24 m | tới đích |
 | | PBVS | 0.75 | 0.24 m | tới đích |
+| | IBVS trung bình, 2½D | 0.75 | 0.24 m | tới đích |
 | Xoay 120° quanh trục quang | IBVS | 0.58 | **0.23 m**, phải lùi | tới đích |
-| | PBVS | 0.60 | 0 | tới đích |
+| | PBVS, 2½D, IBVS trung bình | 0.60 | 0 | tới đích |
 | Xoay 180° quanh trục quang | IBVS | 0.42 | **5.57 m** | chạy trốn, chỉ quay lại nhờ sai số làm tròn |
-| | PBVS | 0.60 | 0 | tới đích |
+| | PBVS, 2½D | 0.60 | 0 | tới đích |
+| | IBVS trung bình | | | lệnh xoay vô cùng lớn, không chạy |
 | Nhìn xiên từ góc, xoay 98° | IBVS | 0.93 | 0.37 m | tới đích |
+| | IBVS trung bình | 0.68 | 0.35 m | tới đích |
+| | 2½D | **0.56** | 0.35 m | tới đích |
 | | PBVS | **1.33** | 0.35 m | mô phỏng tới đích, camera thật đã mất vật |
 
-Kiểm tra công thức lùi ở 120°: $v_z=-0.8\cdot0.3\cdot1.5=-0.36$ m/s, $\omega_z=-0.8\cdot0.866=-0.693$ rad/s. `ibvs()` cho đúng hai số này, bốn thành phần kia bằng 0.
+Kiểm tra công thức lùi ở 120°: $v_z=-0.8\cdot0.3\cdot1.5=-0.36$ m/s, $\omega_z=-0.8\cdot0.866=-0.693$ rad/s. `ibvs()` cho đúng hai số này, bốn thành phần kia bằng 0. Với ma trận trung bình: $\omega_z=-2\cdot0.8\cdot\tan60°=-2.77$ rad/s, nhanh gấp bốn và không lùi, nhưng khớp cổ tay thật khó quay nhanh như vậy.
 
 **Sai mô hình**, cùng điểm xuất phát đầu tiên:
 
@@ -837,6 +1096,8 @@ Kiểm tra công thức lùi ở 120°: $v_z=-0.8\cdot0.3\cdot1.5=-0.36$ m/s, $\
 | $f$ lớn hơn 5 % | 0.0 mm, dưới 2 px sau 6.2 s | **14.3 mm** |
 | Độ sâu lớn gấp đôi | 0.0 mm, dưới 2 px sau 7.0 s | không áp dụng |
 | Độ sâu nhỏ một nửa | đang về 0, dưới 2 px sau 13.8 s | không áp dụng |
+
+Hai dòng cuối khớp với bước 4: $\eta=\frac12$ làm phần tịnh tiến chậm một nửa, nên thời gian tăng gần gấp đôi. $\eta=2$ làm phần tịnh tiến nhanh gấp đôi, nhưng phần quay vẫn theo $\lambda$ và quyết định thời gian.
 
 PnP với $f$ lớn hơn 5 % tưởng vật xa hơn 5 %, nên dừng khi khoảng cách thật là $0.30/1.05=0.2857$ m: đúng 14.3 mm. IBVS không dùng khoảng cách làm đích nên không bị.
 
@@ -961,7 +1222,30 @@ Bộ lọc này chính là low-pass bậc một có hệ số $G$, nhưng $G$ đ
 
 **Bước 7: gate và khởi động lại.** Khi mô hình đúng, $\mathbf e^\top\mathbf S^{-1}\mathbf e\sim\chi^2_6$ ([mục 03.2](03_estimation_localization.md#kf)), 99 % dưới 16.8. Vượt thì bỏ. Nhưng nếu vật **thật sự** bị đẩy đi, mọi phép đo đúng đều bị bỏ mãi mãi. Vì vậy phải đếm: bỏ liên tiếp $m$ lần thì tin phép đo. Độ trễ phát hiện là $m\,\Delta t$.
 
-**Bước 8: đúng giờ.** Pose trong frame đế:
+**Bước 8: vật chuyển động.** Mô hình đứng yên bám theo một vật chạy đều $v$ thì trễ bao nhiêu? Trước khi cập nhật, sai lệch bằng sai lệch cũ cộng quãng đường $v\Delta t$ vật vừa đi. Cập nhật giữ lại phần $(1-G)$ của nó. Ở trạng thái ổn định $\epsilon=(1-G)(\epsilon+v\Delta t)$, nên
+
+$$
+\boxed{\ \epsilon=\frac{1-G}{G}\,v\,\Delta t\ }
+$$
+
+$\epsilon$ (m) là khoảng vật luôn chạy trước ước lượng. Tăng $G$ thì hết trễ nhưng mất tác dụng lọc. Cách đúng là thêm vận tốc vào trạng thái, $\mathbf x=(p,\dot p)$ cho từng trục, theo [bộ lọc Kalman ở mục 03.2](03_estimation_localization.md#kf). Gia tốc là nhiễu trắng có mật độ $q$ (m²/s³). Trong khoảng $\Delta t$, một cú giật tại thời điểm cách cuối khoảng $s$ giây cộng $1$ vào vận tốc và $s$ vào vị trí, nên
+
+$$
+\mathbf F=\begin{bmatrix}1&\Delta t\\0&1\end{bmatrix},\qquad
+\mathbf Q=q\int_0^{\Delta t}\begin{bmatrix}s\\1\end{bmatrix}\begin{bmatrix}s&1\end{bmatrix}ds=q\begin{bmatrix}\Delta t^3/3&\Delta t^2/2\\ \Delta t^2/2&\Delta t\end{bmatrix}
+$$
+
+Có vận tốc rồi thì bù luôn được trễ $\tau$ của ảnh: vị trí **bây giờ** là $p+\tau\dot p$.
+
+**Bước 9: vật đối xứng.** Hộp xoay 180° quanh trục dài vẫn là hộp đó. Hai pose khác nhau 180° nhưng phải coi là **không** sai lệch. Gọi $\mathbf a$ là trục đối xứng trong frame vật, $N$ là số lần lặp lại trong một vòng (hộp: 2, marker vuông không mã: 4). Trong $N$ cách ghi cùng một pose, lấy cách gần ước lượng nhất:
+
+$$
+\mathbf e_\theta=\mathbf e^{(k^*)},\qquad \mathbf e^{(k)}=\log\big(\mathbf R_z\,e^{\frac{2\pi k}{N}[\mathbf a]_\times}\hat{\mathbf R}^\top\big),\qquad k^*=\arg\min_{0\le k<N}\lVert\mathbf e^{(k)}\rVert
+$$
+
+Chai tròn có $N=\infty$: góc quanh trục không quan sát được. Chỉ còn hướng của trục là có nghĩa. Lấy phép quay **ngắn nhất** đưa $\hat{\mathbf p}=\hat{\mathbf R}\mathbf a$ tới $\mathbf p_z=\mathbf R_z\mathbf a$: trục $\hat{\mathbf p}\times\mathbf p_z$, góc $\operatorname{atan2}(\lVert\hat{\mathbf p}\times\mathbf p_z\rVert,\hat{\mathbf p}\cdot\mathbf p_z)$. Vector này luôn vuông góc với $\hat{\mathbf p}$ nên bộ lọc không bao giờ bị kéo quanh trục chai. Làm vậy thì khung bị lật được **dùng**, không bị gate vứt đi.
+
+**Bước 10: đúng giờ.** Pose trong frame đế:
 
 $$
 \mathbf T_{bo}(t_{img})=\mathbf T_{bg}(\mathbf q(t_{img}))\,\mathbf X\,\mathbf T_{co}(t_{img})
@@ -994,6 +1278,12 @@ với mỗi ảnh (giờ chụp t):
     --8<-- "docs/scripts/perception_microros.py:posefilter"
     ```
 
+=== "Vật chuyển động, vật đối xứng"
+
+    ```python title="docs/scripts/perception_microros.py"
+    --8<-- "docs/scripts/perception_microros.py:moving"
+    ```
+
 **Độ phức tạp.** Mask có $n$ px: PCA $O(n)$, trung vị $O(n)$ đến $O(n\log n)$. Bộ lọc $O(1)$.
 
 | Tham số | Giá trị dùng | Khi tăng |
@@ -1003,7 +1293,7 @@ với mỗi ảnh (giờ chụp t):
 | `gate` | 16.8 ($\chi^2_6$, 99 %) | Nhận nhiều hơn, cả ngoại lai |
 | `max_reject` | 8 khung | Chịu được chuỗi sai dài hơn, phản ứng chậm hơn |
 
-**Điều kiện thất bại**: vật đối xứng (chai tròn quay quanh trục của nó không quan sát được, phải bỏ thành phần đó khỏi $\mathbf e$); vật bóng hoặc trong suốt làm mất độ sâu; ngoại lai **nhất quán** hơn $m$ khung liền (bám nhầm vật).
+**Điều kiện thất bại**: vật đối xứng mà vẫn dùng sai lệch thường (dùng `symmetric_residual` của bước 9); vật chạy nhanh hơn mức trôi đã khai (dùng `MovingPoint` của bước 8); vật bóng hoặc trong suốt làm mất độ sâu; ngoại lai **nhất quán** hơn $m$ khung liền (bám nhầm vật).
 
 ### 06.5.5. Ví dụ số
 
@@ -1034,6 +1324,18 @@ Nhiễu giảm còn 34 %, hằng số thời gian $0.033/0.204=0.16$ s.
 | Kalman + gate | 0.73°, 2.09 mm | **2.0°, 6.4 mm** |
 
 Tỉ số đo được $2.09/6.24=0.335$, khớp với 0.337 tính ở trên. Low-pass có trung vị tương đương nhưng một khung sai hẳn vẫn kéo nó đi 5 cm: lọc không thay được loại ngoại lai.
+
+**Vật trên băng tải**, 30 Hz, nhiễu 4 mm mỗi trục, 20 chuỗi 10 s, sai số dọc băng tải:
+
+| Tốc độ | Trễ của mô hình đứng yên (công thức) | Khung bị gate bỏ | rms, đứng yên | rms, có vận tốc | rms so với vị trí bây giờ, ảnh cũ 60 ms: đứng yên / có vận tốc |
+|---|---|---|---|---|---|
+| 0.02 m/s | 2.6 mm (2.6) | 1 % | 3.0 mm | 1.6 mm | 4.1 / 1.9 mm |
+| 0.10 m/s | 14.8 mm (13.0) | **46 %** | 18.6 mm | 1.6 mm | 23.6 / 1.9 mm |
+| 0.30 m/s | 37.0 mm (39.1) | **72 %** | 45.6 mm | 1.6 mm | 61.1 / 1.9 mm |
+
+Tính tay dòng 2 với $G=0.204$: $\frac{0.796}{0.204}\cdot0.1\cdot0.0333=13.0$ mm. Trễ thật lệch khỏi công thức vì gate bắt đầu loại phép đo đúng rồi khởi động lại liên tục: bộ lọc nói rằng mô hình của nó sai. Tỉ lệ bị bỏ tăng cao mà vật vẫn được nhìn rõ là dấu hiệu cần thêm vận tốc.
+
+**Vật đối xứng**, pose thật lệch 1°: hộp bị lật cho sai lệch thường 180°, sai lệch có đối xứng 1.00°. Marker xoay một phần tư vòng: 90° và 1.00°. Chai xoay 73° quanh trục: 73° và 1.00°.
 
 **Đẩy vật đi 5 cm**: bộ lọc về trong 10 mm sau 0.23 s (trung vị), chậm nhất 0.50 s. Con số 0.23 s chính là 8 khung bị bỏ.
 
@@ -1107,6 +1409,14 @@ flowchart TB
 
 Hành vi này đọc trực tiếp từ `rmw_publish.c` và `write_access.c`. Thời gian chờ mặc định là 1000 ms; repo A hạ xuống 30 ms cho `/odom` và `/tf` (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:36,212-217`).
 
+*Giá của reliable.* `rcl_publish` chờ xác nhận từng message, nên mỗi lần tốn ít nhất một RTT và tốc độ dữ liệu trần là (kích thước message)/RTT, không phải băng thông của đường truyền. Khi mất gói thì tệ hơn. Client chỉ gửi lại sau khi agent báo thiếu, và agent chỉ biết mình thiếu khi có gì đó đến **sau** chỗ thiếu: mảnh kế tiếp, message kế tiếp, hoặc một gói *heartbeat*. Mất đúng gói cuối của message, hoặc mất gói xác nhận của nó, thì cả hai bên im lặng tới heartbeat. Mã nguồn đặt heartbeat đầu tiên sau `UCLIENT_MIN_HEARTBEAT_TIME_INTERVAL`, mặc định **100 ms** (`output_reliable_stream.c`, hàm `uxr_update_output_stream_heartbeat_timestamp`). Với xác suất mất gói $p$ mỗi chiều, $T_{out}$ là timeout và $T_{hb}$ là chu kỳ heartbeat, xác suất $P_{stall}$ để một lần publish bị kẹt và thời gian kẹt $t_{stall}$ là
+
+$$
+\boxed{\ P_{stall}\approx1-(1-p)^2,\qquad t_{stall}=\min(T_{out},\ T_{hb}+\text{RTT})\ }
+$$
+
+Repo A chờ 30 ms, ngắn hơn 100 ms, nên khi kẹt thì `rcl_publish` luôn trả lỗi trước lúc heartbeat đi. Lỗi đó **không** có nghĩa là mất message: gói vẫn nằm trong bộ đệm, và lần publish sau làm agent phát hiện chỗ thiếu. Phép đo ở ví dụ số xác nhận điều này.
+
 **Bước 3: số gói của một message.** Đầu gói 4 byte (session, stream, số thứ tự), submessage thêm 4 byte, WRITE_DATA thêm 4 byte ID. Message $S$ byte (CDR, đã bỏ 4 byte encapsulation không truyền) vừa một gói khi $S+12\le\text{MTU}$, tức $S\le500$. Lớn hơn thì mỗi mảnh mang $\text{MTU}-8=504$ byte:
 
 $$
@@ -1123,7 +1433,13 @@ Số bên dưới là số byte: cờ mở khung, địa chỉ nguồn và đíc
 
 - **Byte stuffing**: trừ cờ đầu tiên, mọi byte `7E` hoặc `7D` được thay bằng `7D` rồi byte đó XOR `20`. Nhờ vậy `7E` **chỉ** xuất hiện ở đầu khung: mất đồng bộ thì chờ `7E` kế tiếp, thiệt hại tối đa một khung. So với [LDS-006](03_lidar_deskew.md#framing), nơi byte đầu khung có thể xuất hiện trong dữ liệu và phải dò lại.
 - **Chi phí**: mỗi byte ngẫu nhiên có xác suất $2/256$ phải nhân đôi, tức thêm 0.8 %. Tệ nhất là gấp đôi.
-- **CRC-16**: coi payload là đa thức nhị phân, CRC là phần dư khi chia cho $x^{16}+x^{15}+x^2+1$. Phát hiện mọi lỗi dồn cục dài tới 16 bit; lỗi ngẫu nhiên lọt qua với xác suất $2^{-16}$.
+- **CRC-16**: coi payload là đa thức nhị phân, CRC là phần dư khi chia cho $x^{16}+x^{15}+x^2+1$. Lỗi bit là cộng thêm một đa thức $e(x)$, và lỗi lọt qua khi và chỉ khi $g(x)$ chia hết $e(x)$. Ba loại lỗi **chắc chắn** bị bắt:
+
+    - *Lỗi dồn cục tới 16 bit*: $e=x^i\,b(x)$ với $b$ có bậc dưới 16. $g(0)=1$ nên $g$ không có nhân tử $x$, còn $b$ có bậc nhỏ hơn $g$ nên không chia hết.
+    - *Số bit sai là số lẻ*: $g(1)=1+1+1+1=0$ trong số học nhị phân, nên $(x+1)$ là nhân tử của $g$. Số lẻ số hạng cho $e(1)=1$, không chia hết cho $(x+1)$.
+    - *Hai bit sai bất kỳ*: $e=x^i(1+x^k)$. Số $k$ nhỏ nhất để $g$ chia hết $1+x^k$ là 32 767 (`crc_period` tính ra), trong khi payload dài nhất chỉ có $512\cdot8=4096$ bit. ∎
+
+    Các lỗi ngẫu nhiên khác lọt qua với xác suất $2^{-16}$.
 
 **Bước 5: bộ nhớ.** `rmw_microxrcedds` không gọi `malloc` cho entity. Mỗi loại là một mảng tĩnh cùng hai danh sách liên kết *rảnh* và *đang dùng*: lấy và trả $O(1)$, hết thì trả `NULL`. Kích thước đặt trong `colcon.meta` lúc biên dịch thư viện. Phiên bản repo A dùng (`micro_ros_platformio` ở commit ghi tại `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/platformio.ini:17`): 1 node, 10 publisher, 5 subscription, 1 service, 1 client, history 4. Riêng bộ đệm truyền:
 
@@ -1205,7 +1521,8 @@ microros_task:
 | MTU | 512 | Lớn: ít mảnh, tốn RAM nhân với history |
 | `RMW_UXRCE_STREAM_HISTORY` | 4, phải là lũy thừa của 2 | Lớn: chịu trễ mạng tốt hơn, tốn RAM |
 | `RMW_UXRCE_MAX_HISTORY` | 4 | Hàng đợi nhận chung |
-| Timeout publish reliable | 1000 → 30 ms | Ngắn: ít chặn, dễ bỏ message khi mạng chậm |
+| Timeout publish reliable | 1000 → 30 ms | Ngắn: ít chặn, nhiều lần trả lỗi hơn nhưng message vẫn được gửi lại ở lần sau |
+| `UCLIENT_MIN_HEARTBEAT_TIME_INTERVAL` | 100 ms | Ngắn: hồi phục nhanh khi mất gói. Dưới RTT: gửi thừa |
 | `number_of_handles` | 1 | Phải bằng số sub + timer + service + client |
 
 **Điều kiện thất bại**: quá số entity trong pool (`create` trả lỗi, thường bị bỏ qua); message nhận lớn hơn 2048 byte; stack thiếu; RTT quá lớn cho publish reliable.
@@ -1234,6 +1551,22 @@ microros_task:
 
 **Publish reliable và RTT.** Mỗi vòng phát `/odom` rồi `/tf`, mỗi lần chờ ít nhất một RTT. Để giữ 30 Hz: $2\,\text{RTT}<33$ ms, RTT < 16 ms. Khi agent im, mỗi vòng bị chặn $2\cdot30=60$ ms, lệnh `/cmd_vel` xử lý muộn chừng đó, vẫn xa mức failsafe 500 ms.
 
+**Mất gói, đo với client và agent thật.** Client Micro XRCE-DDS (MTU 512, history 4) phát như repo A: 720 byte rồi 104 byte, 30 Hz, reliable, 900 chu kỳ, tới `micro_ros_agent` Humble. Ở giữa là một chương trình làm trễ mỗi chiều 2 ms cộng phần ngẫu nhiên trung bình 1 ms, và vứt ngẫu nhiên $p$ số gói. Chạy trên Linux, chưa phải ESP32 và Wi-Fi thật:
+
+| $p$ | Timeout | Heartbeat | Nhịp đạt được | Publish trả lỗi (công thức) | Mỗi chu kỳ bị chặn: trung vị / 99 % / lớn nhất | `/odom` ngừng tới lâu nhất |
+|---|---|---|---|---|---|---|
+| 0 | 30 ms | 100 ms | 30.0 Hz | 0 % (0) | 14 / 21 / 25 ms | 39 ms |
+| 1 % | 30 ms | 100 ms | 28.7 Hz | 1.9 % (2.0) | 15 / 44 / 52 ms | 85 ms |
+| 5 % | 30 ms | 100 ms | 25.0 Hz | 8.2 % (9.8) | 16 / 50 / 62 ms | 172 ms |
+| 1 % | 1000 ms | 100 ms | 26.4 Hz | 0 % | 15 / 128 / 237 ms | 377 ms |
+| 5 % | 1000 ms | 100 ms | **16.6 Hz** | 0 % | 15 / 231 / 431 ms | 481 ms |
+| 1 % | 30 ms | 10 ms | 29.4 Hz | 0.4 % | 15 / 37 / 62 ms | 76 ms |
+| 5 % | 30 ms | 10 ms | 27.0 Hz | 2.8 % | 15 / 42 / 59 ms | 92 ms |
+
+- Ở cả bảy dòng, **900/900** message của mỗi topic đều tới nơi, không trùng. "Publish trả lỗi" chỉ nghĩa là "chưa kịp xác nhận".
+- Timeout 30 ms của repo A là lựa chọn đúng. Mặc định 1000 ms không trả lỗi lần nào nhưng chặn vòng lặp gần nửa giây, và `/cmd_vel` cũng phải chờ theo.
+- Hạ heartbeat xuống 10 ms, vẫn lớn hơn RTT khoảng 7 ms, đưa nhịp từ 25 lên 27 Hz. Thêm `-DUCLIENT_MIN_HEARTBEAT_TIME_INTERVAL=10` vào `cmake-args` của `microxrcedds_client` trong file meta rồi build lại thư viện `[Đề xuất mới - chưa có trong repo gốc]`. Đặt thấp hơn RTT thì sinh ra gói gửi lại thừa.
+
 **Bảo vệ bậc thang** khi mất mạng ở $t=0$: ngắt động cơ ở 0.5 s (task điều khiển), hủy session ở 1.5 s (task micro-ROS). Hai cơ chế độc lập, cái sau hỏng thì cái trước vẫn cứu được xe.
 
 ### 06.6.6. Bẫy hay gặp
@@ -1243,6 +1576,7 @@ microros_task:
 - **Đổi `colcon.meta` nhưng không build lại thư viện.** Pool nằm trong `libmicroros.a`. Phải xóa bản đã build.
 - **Nghe chuỗi mà không cấp chỗ.** `std_msgs/String` có `data.capacity = 0` thì chuỗi nhận về không có chỗ chứa. Cấp mảng tĩnh và khai `capacity` trước khi `add_subscription`.
 - **Dùng chung UART với `Serial.print`.** Chữ log chen vào giữa khung. Nhờ CRC nó chỉ gây mất khung, nhưng mất rất nhiều. Đưa log sang UART khác.
+- **Coi mã lỗi của `rcl_publish` là mất message rồi gửi lại.** Message cũ vẫn còn trong stream, gửi lại là gửi hai lần. Đếm số lỗi để theo dõi chất lượng mạng, đừng dùng nó để gửi lại.
 - **Tin bảng mô tả CRC.** Trang tài liệu micro-ROS ghi CCITT; code dùng đa thức `0x8005` phản xạ, khởi tạo 0 (CRC-16/ARC, giá trị kiểm tra `0xBB3D`). Viết agent hoặc bộ giải mã riêng thì theo code.
 
 ### 06.6.7. Tự kiểm tra
@@ -1265,6 +1599,13 @@ Có. Khung 10 thiếu 1 byte nên bộ nhận còn đang chờ khi gặp `7E` c�
 <summary markdown="span">3. Vì sao không gọi rcl_publish ngay trong vòng PID cho đơn giản?</summary>
 
 Publish reliable chặn tới 30 ms (mặc định 1000 ms) khi mạng xấu, trong khi chu kỳ PID là 20 ms. Mất Wi-Fi lúc xe đang chạy thì PID đứng, động cơ giữ duty cuối cùng.
+
+</details>
+
+<details markdown="1">
+<summary markdown="span">4. Wi-Fi mất 3 % gói mỗi chiều, RTT 8 ms, timeout 200 ms, heartbeat 100 ms. Hai publish reliable mỗi chu kỳ 50 ms. Giữ được 20 Hz không?</summary>
+
+Mỗi publish kẹt với xác suất $1-0.97^2=5.9$ %, mỗi lần kẹt $\min(200,\,100+8)=108$ ms. Trung bình mỗi chu kỳ chỉ bị chặn $2(0.941\cdot8+0.059\cdot108)=27.8$ ms, trông vẫn đủ. Nhưng $1-0.941^2=11.5$ % số chu kỳ có ít nhất một lần kẹt và dài hơn 108 ms: những chu kỳ đó trễ nhịp. Hạ timeout xuống 30 ms thì lần kẹt dài nhất là 60 ms, hạ thêm heartbeat thì ít trả lỗi hơn.
 
 </details>
 
@@ -1302,7 +1643,15 @@ $$
 \boxed{\ \lvert\varepsilon\rvert\le\frac{\text{RTT}}2+d\cdot10^{-6}\,T_s\ }
 $$
 
-Đồng bộ dày hơn chỉ giảm số hạng sau. Khi số hạng đầu lớn hơn, đồng bộ nhiều lần rồi **chọn lần có RTT nhỏ nhất** hiệu quả hơn hẳn.
+Đồng bộ dày hơn chỉ giảm số hạng sau. Khi số hạng đầu lớn hơn, đồng bộ nhiều lần rồi **chọn lần có RTT nhỏ nhất**. Đây cũng là cách bộ lọc đồng hồ của NTP làm. Lý do: gọi $d_u,d_d$ là trễ chiều lên và chiều về, không chiều nào nhanh hơn mức sàn $d_{min}$. Sai số của một lần là $\varepsilon=\frac{d_u-d_d}2$. Vì $d_u=\text{RTT}-d_d\le\text{RTT}-d_{min}$ và $d_d\ge d_{min}$, cộng thêm trường hợp đổi vai hai chiều:
+
+$$
+\boxed{\ \lvert\varepsilon\rvert\le\frac{\text{RTT}-2d_{min}}2\ }
+$$
+
+Sai số bị chặn bởi nửa phần **thừa** của RTT, không phải nửa RTT. Lần đo có RTT chạm sàn thì gần như chính xác. ∎ Trung bình thì ngược lại: nó trộn các lần tốt với những lần bị kẹt trong hàng đợi. Nếu bản thân hai mức sàn khác nhau (lên 2 ms, về 12 ms) thì còn lại sai số hệ thống $\frac12(d_{min,u}-d_{min,d})$ mà không cách chọn nào khử được.
+
+*Khử luôn phần trôi.* Sau vài lần đồng bộ, nối các độ lệch $\delta_k$ tại giờ $t_k$ bằng một đường thẳng $\delta(t)=a+b\,t$, bình phương tối thiểu với trọng số lớn cho lần có RTT sát sàn. $b$ chính là độ trôi của thạch anh, và giữa hai lần đồng bộ thì ngoại suy theo $b$ thay vì giữ nguyên `[Đề xuất mới - chưa có trong repo gốc]`. `rmw_uros_sync_session` không trả RTT, nhưng thời gian của chính lời gọi đó, đo bằng `esp_timer_get_time`, là một ước lượng dùng được.
 
 **Bước 3: gắn giờ ở đâu.** Giờ phải lấy ngay lúc đo. Repo A ghi `stamp_us` trong task điều khiển, cùng dòng thời gian với phép đọc encoder (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:93,245`), rồi mới đổi sang giờ ROS lúc phát (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:232`). Nhờ vậy publish bị chặn 30 ms cũng không làm stamp sai. Chưa đồng bộ thì không phát gì cả (dòng 364): đúng, vì giờ 1970 còn tệ hơn không có dữ liệu.
 
@@ -1352,9 +1701,17 @@ task micro-ROS: mỗi 10 s: sync ; offset = epoch_nanos - esp_timer * 1000
                 header.stamp = state.stamp_us * 1000 + offset
 ```
 
-```python title="docs/scripts/perception_microros.py"
---8<-- "docs/scripts/perception_microros.py:isr"
-```
+=== "Lọc đồng hồ"
+
+    ```python title="docs/scripts/perception_microros.py"
+    --8<-- "docs/scripts/perception_microros.py:clock"
+    ```
+
+=== "Mất xung khi ngắt bị che"
+
+    ```python title="docs/scripts/perception_microros.py"
+    --8<-- "docs/scripts/perception_microros.py:isr"
+    ```
 
 | Tham số | Repo A | Ghi chú |
 |---|---|---|
@@ -1377,6 +1734,17 @@ task micro-ROS: mỗi 10 s: sync ; offset = epoch_nanos - esp_timer * 1000
 | 5 ms | 0.11° | 6 mm |
 | 30 ms (gắn giờ sau khi publish bị chặn) | 0.69° | 36 mm |
 | 100 ms | 2.29° | 120 mm |
+
+**Bốn cách ước lượng độ lệch giờ.** Mô phỏng 20 lần, mỗi lần 10 phút: trễ mỗi chiều 1 ms cộng phần mũ trung bình 2 ms, 5 % số gói bị kẹt thêm 20 đến 80 ms, thạch anh trôi 30 ppm, đồng bộ mỗi 10 s. Sai số tính ngay **trước** lần đồng bộ kế tiếp, lúc tệ nhất:
+
+| Cách | Trung vị | 95 % dưới | Tệ nhất |
+|---|---|---|---|
+| Một lần trao đổi (repo A) | 0.82 ms | **22.2 ms** | 39.7 ms |
+| Trung bình 8 lần | 1.24 ms | 5.9 ms | 12.8 ms |
+| Chọn RTT nhỏ nhất trong 8 | 0.33 ms | 0.9 ms | 1.6 ms |
+| Như trên, thêm đường thẳng qua 8 lần đồng bộ | **0.13 ms** | 0.4 ms | 0.9 ms |
+
+Trung vị của cách đầu trông ổn. Nhưng cứ 20 lần đồng bộ thì một lần để lại sai số hơn 20 ms suốt 10 giây, và trong 10 giây đó mọi stamp của `/odom` đều lệch. Tám lần trao đổi tốn khoảng $8\cdot7=56$ ms mỗi 10 s.
 
 **Tải ngắt của repo A.** 200 xung mỗi vòng bánh, một kênh, ngắt cả hai cạnh: 400 cạnh/vòng. Ở 0.2 m/s: $\omega=0.2/0.055=3.64$ rad/s, $3.64/2\pi\cdot400=232$ ngắt/s mỗi bánh. Ở tốc độ lớn nhất 15 rad/s, dùng đủ hai kênh và hai bánh: 3820 ngắt/s. Giả định 3 µs mỗi ngắt (chưa đo): 1.1 % CPU.
 
@@ -1427,6 +1795,13 @@ $2000\cdot4\cdot50=400\,000$ đếm/s. Hiệu có dấu tới 32 767: $32767/400
 
 </details>
 
+<details markdown="1">
+<summary markdown="span">4. Bốn lần trao đổi giờ có RTT 6, 31, 5 và 12 ms. Mỗi chiều không thể nhanh hơn 2 ms. Dùng lần nào, sai tối đa bao nhiêu?</summary>
+
+Lần thứ ba: $\lvert\varepsilon\rvert\le(5-2\cdot2)/2=0.5$ ms. Lần 31 ms có thể sai tới 13.5 ms. Lấy trung bình cả bốn là để lần tệ nhất kéo kết quả đi.
+
+</details>
+
 ## 06.8. Chọn thuật toán và giao thức {#choose}
 
 ### 06.8.1. Tại sao cần
@@ -1456,10 +1831,50 @@ flowchart LR
 | Pose từ marker phẳng | Homography hoặc IPPE, so hai nghiệm | Marker nhỏ, xa: bảng nhiều marker |
 | Pose từ nhiều điểm 3D | RANSAC với P3P, rồi EPnP + Gauss–Newton | Trên 60 % cặp sai: cải thiện khâu ghép cặp trước |
 | Hand-eye | Park–Martin, rồi tinh chỉnh theo trạm | $\chi^2\gg1$: hiệu chuẩn động học tay cùng lúc |
-| Điều khiển, hiệu chuẩn kém | IBVS | Xoay lớn quanh trục quang |
-| Điều khiển, cần đường thẳng | PBVS | FOV hẹp |
+| Điều khiển, hiệu chuẩn kém | IBVS | Xoay lớn quanh trục quang: ma trận trung bình hoặc 2½D |
+| Điều khiển, cần đường thẳng | PBVS | FOV hẹp: 2½D |
 | Vật không có mô hình | Mask + depth + PCA | Vật tròn: bỏ bậc quay không quan sát được |
-| Pose rung | Kalman + gate + đếm | Vật chuyển động nhanh: thêm vận tốc vào trạng thái |
+| Pose rung | Kalman + gate + đếm | Vật chạy trên 2 cm/s: thêm vận tốc vào trạng thái |
+
+**Tốn bao nhiêu CPU.** Đo trên một nhân Xeon 2.8 GHz, OpenCV 5.1 một luồng, ảnh 640×480, trung vị. Cột cuối là số lần mỗi giây ở camera 30 Hz:
+
+| Khối | OpenCV | Python trong sách | Chạy lúc nào |
+|---|---|---|---|
+| Giải nén JPEG 70 kB | 1.8 ms | | 30 Hz |
+| Khử méo cả ảnh màu (bảng tra sẵn) | 1.4 ms | | 30 Hz, bỏ được nếu chỉ khử méo điểm |
+| Tìm marker ArUco (một marker, nền trơn) | 2.2 ms | | 30 Hz |
+| Pose marker, IPPE 4 góc | 0.02 ms | | 30 Hz |
+| EPnP 50 điểm | 0.05 ms | 1.5 ms | 30 Hz |
+| RANSAC 50 điểm, 20 / 40 / 60 % sai | 0.8 / 3.2 / 23 ms | 15 / 33 / 68 ms | 30 Hz |
+| Mask 4400 px + depth → pose | | 0.9 ms | 30 Hz |
+| Một bước lọc pose | | 0.06 ms | 30 Hz |
+| Một bước IBVS, 4 điểm | | 0.06 ms | 30 Hz |
+| Hiệu chuẩn camera, 10 / 25 ảnh | 16 / 37 ms | 162 / 532 ms | Một lần |
+| Hand-eye 12 trạm, tinh chỉnh | 1.3 đến 4.2 ms | 33 ms | Một lần |
+| YOLO, GPU | 13 ms (lời tác giả repo C) | | 18.5 Hz |
+
+Chuỗi marker trọn vẹn (giải nén, tìm, IPPE, lọc, IBVS) khoảng 4 ms, tức 12 % một nhân ở 30 Hz. Chỉ mạng nhận dạng mới cần GPU. Hiệu chuẩn không bao giờ là vấn đề tốc độ. RANSAC thì có: thời gian của nó phụ thuộc chất lượng ghép cặp, nên phải đặt trần số lần thử.
+
+**Theo phần cứng:**
+
+| Phần cứng | RAM | Đặt ở đó | Không đặt ở đó |
+|---|---|---|---|
+| ESP32 không PSRAM | 520 kB SRAM; micro-ROS cần từ 25 kB | Encoder, PWM, PID 50 Hz đến 1 kHz, failsafe, đồng bộ giờ | Ảnh: một khung 640×480 xám đã 307 kB, màu 922 kB |
+| ESP32 có camera và PSRAM | vài MB PSRAM | Chụp và phát JPEG (khoảng 70 kB mỗi khung), gắn giờ chụp | Nhận dạng, PnP |
+| Máy tính nhúng ARM (Pi, Jetson Nano) | Tiến trình Python + OpenCV tìm marker chiếm 54 MB (đo trên x86, chưa tính ROS 2) | Marker, PnP, IBVS, lọc pose, agent. Chậm hơn bảng trên vài lần (ước lượng, chưa đo) | YOLO cỡ lớn trên CPU |
+| PC có GPU | trên 4 GB, tính cả mạng | YOLO, segmentation, độ sâu, MoveIt | Vòng khớp cần nhịp cứng |
+
+**Theo môi trường thật:**
+
+| Môi trường | Hỏng cái gì | Làm gì |
+|---|---|---|
+| Vật bóng, trong suốt | Độ sâu có lỗ hoặc sai có hệ thống | Bỏ depth ở vùng đó: marker, hoặc PnP trên mô hình |
+| Marker xa hoặc nhỏ | Lật pháp tuyến | Cạnh $a\ge Z\sqrt{6\sigma/(f\sin\varphi)}$ ([mục 06.2](#pnp)) |
+| Băng tải 0.1 m/s | Bộ lọc trễ 15 mm, gate bỏ gần nửa số khung | Vận tốc trong trạng thái, bù trễ ảnh ([mục 06.5](#pose6d)) |
+| Đèn yếu, camera di chuyển | Ảnh nhòe, góc sai có hướng | Giảm thời gian phơi sáng, tăng đèn; dừng rồi mới chụp khi hiệu chuẩn |
+| Camera lắp trên tay rung, va chạm | $\mathbf X$ đổi mà không ai biết | Chạy lại phép thử đường vít và $\chi^2$ định kỳ ([mục 06.3](#hand-eye)) |
+| Wi-Fi đông, mất 5 % gói | Publish reliable còn 25 Hz, giờ lệch hơn 20 ms | Timeout 30 ms, heartbeat 10 ms, lọc RTT nhỏ nhất; quá 5 % thì đi dây |
+| Dây UART dài, động cơ gần | Lỗi bit | Khung có CRC-16; giao thức ASCII phải thêm checksum |
 
 **Giao thức giữa vi điều khiển và ROS 2:**
 
@@ -1524,14 +1939,19 @@ Mỗi message: $324-4+8+4+7=339$ byte, cộng 0.8 % stuffing là 342 byte. $200\
 
 - Repo A: `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:30-406`, `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:19-172`, `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/encoders.cpp:11-79`, `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/motor_driver.cpp:10-68`, `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:34-79`.
 - Repo C: `_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs.py:1-91`, `_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:182-264`, `_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_vision/arm_vision/target_selector.py:31-103`, `_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_vision/arm_vision/shape.py:8-23`, `_references/esp32-eye-in-hand-arm-ros2-humble/firmware/esp32_arm_controller/src/main.cpp:1-205`.
-- [Micro XRCE-DDS Client](https://github.com/eProsima/Micro-XRCE-DDS-Client): đọc `stream_framing_protocol.c` (và biên dịch), `output_reliable_stream.c`, `write_access.c`, `session.c`. [rmw_microxrcedds](https://github.com/micro-ROS/rmw_microxrcedds) nhánh `humble`: đọc `rmw_publish.c`, `memory.c`, `types.h`. [rclc](https://github.com/ros2/rclc) nhánh `humble`: đọc `executor.c`. [micro_ros_platformio](https://github.com/micro-ROS/micro_ros_platformio) đúng commit repo A dùng: đọc `colcon.meta` và lớp transport.
+- [Micro XRCE-DDS Client](https://github.com/eProsima/Micro-XRCE-DDS-Client) commit `6fe3511`: biên dịch cả thư viện với MTU 512 cho phép đo mất gói; đọc `stream_framing_protocol.c`, `output_reliable_stream.c`, `write_access.c`, `session.c`. [rmw_microxrcedds](https://github.com/micro-ROS/rmw_microxrcedds) nhánh `humble`: đọc `rmw_publish.c`, `memory.c`, `types.h`. [rclc](https://github.com/ros2/rclc) nhánh `humble`: đọc `executor.c`. [micro_ros_platformio](https://github.com/micro-ROS/micro_ros_platformio) đúng commit repo A dùng: đọc `colcon.meta` và lớp transport.
+- Phép đo mất gói: image `microros/micro-ros-agent:humble`. Nhánh `ros2` của client, nhánh mà `micro_ros_platformio` tải về, cũng có heartbeat mặc định 100 ms.
 - Thư viện đối chiếu: [OpenCV](https://opencv.org/) 5.1.
 
 **Bài báo và tài liệu, chỉ tra qua trích đoạn, chưa đọc toàn văn.** Công thức trong chương được dẫn xuất lại và kiểm tra bằng test:
 
 - Z. Zhang, [A Flexible New Technique for Camera Calibration](https://www.microsoft.com/en-us/research/?p=145334), IEEE TPAMI 22, 2000.
 - V. Lepetit, F. Moreno-Noguer, P. Fua, [EPnP: An Accurate O(n) Solution to the PnP Problem](https://link.springer.com/doi/10.1007/s11263-008-0152-6), IJCV 81, 2009. T. Collins, A. Bartoli, [IPPE](https://github.com/tobycollins/IPPE).
+- R. Haralick, C. Lee, K. Ottenberg, M. Nölle, [Review and analysis of solutions of the three point perspective pose estimation problem](https://www.haralick.org/journals/three_point_perspective.pdf), IJCV 13, 1994: tổng quan các lời giải P3P từ Grunert 1841.
 - R. Tsai, R. Lenz, *A new technique for fully autonomous and efficient 3D robotics hand/eye calibration*, IEEE T-RA 5, 1989. F. Park, B. Martin, *Robot sensor calibration: solving AX = XB on the Euclidean group*, IEEE T-RA 10, 1994. Cả hai tra qua các bài viết sau: [Strobl, Hirzinger 2006](https://www.robotic.dlr.de/fileadmin/robotic/stroblk/publications/strobl_2006iros.pdf), [arXiv 2311.12655](https://arxiv.org/pdf/2311.12655).
+- H. Chen, [A screw motion approach to uniqueness analysis of head-eye geometry](https://mlanthology.org/cvpr/1991/chen1991cvpr-screw), CVPR 1991: hai bất biến của đường vít.
+- E. Malis, F. Chaumette, S. Boudet, [2½D visual servoing](https://www.irisa.fr/lagadic/publi/publi/Malis99a-eng.html), IEEE T-RA 15(2), 1999. E. Malis, [Improving vision-based control using efficient second-order minimization techniques](https://researchr.org/publication/Malis04), ICRA 2004: ma trận tương tác trung bình.
 - F. Chaumette, S. Hutchinson, [Visual servo control, Part I: Basic approaches](https://hal.archives-ouvertes.fr/inria-00350283), IEEE RAM 13(4), 2006. F. Chaumette, [Potential problems of stability and convergence in image-based and position-based visual servoing](https://www.irisa.fr/lagadic/publi/publi/Chaumette97a-eng.html), 1998. H. Michel, P. Rives, [Singularities in the determination of the situation of a robot effector from the perspective view of 3 points](https://hal.archives-ouvertes.fr/inria-00074822), 1993.
 - [Micro XRCE-DDS: transport](https://micro-xrce-dds.readthedocs.io/en/v2.2.1/transport.html), [micro-ROS: cấu hình RMW](https://micro.ros.org/docs/tutorials/advanced/microxrcedds_rmw_configuration), [micro-ROS: executor](https://micro.ros.org/docs/tutorials/programming_rcl_rclc/executor).
+- D. Mills, [Clock Filter Algorithm](https://www.eecis.udel.edu/~mills/ntp/html/filter.html), tài liệu NTP: chọn mẫu có trễ nhỏ nhất.
 - Espressif, [PCNT](https://docs.espressif.com/projects/esp-idf/en/v5.1.1/esp32/api-reference/peripherals/pcnt.html), [LEDC](https://docs.espressif.com/projects/esp-idf/en/v5.2.4/esp32/api-reference/peripherals/ledc.html), tài liệu ESP-IDF.
