@@ -90,7 +90,7 @@ $$
 
 **Chi phí discovery.** $n$ participant, mỗi cái có $e$ endpoint: mỗi participant phải nhận thông tin của $n-1$ participant kia, tổng cộng $n(n-1)e=O(n^2e)$ bản tin SEDP. Đội 40 robot của repo B dùng một node `sim_bridge` duy nhất nên không gặp vấn đề này (`_references/sorting-robot-sim/ros2_ws/src/sorting_bridge/sorting_bridge/sim_bridge.py:85`).
 
-**Message lớn bị cắt.** Message $S$ byte đi qua mạng có phần tải mỗi gói $s\approx1472$ byte (MTU 1500 trừ header IP và UDP) cần $m=\lceil S/s\rceil$ gói. Nếu mỗi gói mất độc lập với xác suất $p$ và không gửi lại, message chỉ dùng được khi đủ mọi gói:
+**Message lớn bị cắt.** Message $S$ byte đi qua mạng có phần tải mỗi gói $s\approx1472$ byte (MTU 1500 trừ header IP và UDP) cần $m=\lceil S/s\rceil$ gói. Nếu mỗi gói mất độc lập với xác suất $p$ và không gửi lại, message chỉ dùng được khi đủ mọi gói. Xác suất mất cả message là $P_{loss}$:
 
 $$
 \boxed{P_{loss}=1-(1-p)^m}
