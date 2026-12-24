@@ -102,7 +102,12 @@ nav:
           - Chương 2. PID tốc độ bánh: book/02_wheel_speed_pid.md
           - Chương 3. LiDAR và khử méo: book/03_lidar_deskew.md
           - Chương 4. AMCL: book/04_amcl.md
-  - MuJoCo: mujoco/index.md
+  - MuJoCo:
+      - mujoco/index.md
+      - 01. MJCF và URDF: mujoco/01_mjcf_modeling_urdf2mjcf.md
+      - 02. Tiếp xúc và bộ giải: mujoco/02_physics_contacts_solvers.md
+      - 03. Python, C++ và cầu nối ROS 2: mujoco/03_python_cpp_ros2_bridge.md
+      - 04. Sim-to-Real: mujoco/04_sim_to_real_sysid.md
   - Phân tích repo:
       - repos/index.md
       - Phụ lục tham số YAML: repos/yaml_parameters.md

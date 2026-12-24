@@ -45,11 +45,25 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`test_handeye_axxb.py`](test_handeye_axxb.py) | Test cho `handeye_axxb.py`; phần đối chiếu cần OpenCV, thiếu thì bỏ qua |
 | [`perception_microros.py`](perception_microros.py) | Phần còn lại của file 06: hiệu chuẩn camera, EPnP, P3P, RANSAC, IBVS/PBVS/2½D, lọc pose, khung serial XRCE, lọc đồng hồ, ngắt encoder (cần numpy, chạy khoảng 1.5 phút) |
 | [`test_perception_microros.py`](test_perception_microros.py) | Test cho `perception_microros.py`; phần đối chiếu cần OpenCV, thiếu thì bỏ qua |
+| [`mujoco_urdf2mjcf.py`](mujoco_urdf2mjcf.py) | Code và số liệu của [MuJoCo 01](../mujoco/01_mjcf_modeling_urdf2mjcf.md): kiểm tra quán tính, chuyển URDF sang MJCF, vòng kín, bao lồi, actuator, sensor (cần numpy, mujoco) |
+| [`test_mujoco_urdf2mjcf.py`](test_mujoco_urdf2mjcf.py) | Test cho file trên, gồm chuyển URDF thật của repo A và C (cần `_references/`, `xacro`, thiếu thì bỏ qua) |
+| [`mujoco_robots.py`](mujoco_robots.py) | Dựng cảnh MJCF chạy được của repo A và repo C từ URDF của chúng |
+| [`mujoco_contact_lab.py`](mujoco_contact_lab.py) | Code và số liệu của [MuJoCo 02](../mujoco/02_physics_contacts_solvers.md): tích phân, tiếp xúc mềm, Newton, PGS, nón ma sát, kẹp vật, skid-steer, Mecanum (cần numpy, mujoco) |
+| [`test_mujoco_contact_lab.py`](test_mujoco_contact_lab.py) | Test cho file trên, gồm khay nghiêng của repo B (cần `_references/`, thiếu thì bỏ qua) |
+| [`mujoco_api_lab.py`](mujoco_api_lab.py) | API Python của [MuJoCo 03](../mujoco/03_python_cpp_ros2_bridge.md): Jacobian, tia, ảnh, tốc độ, luồng (phần ảnh cần EGL hoặc OSMesa) |
+| [`mujoco_min.cpp`](mujoco_min.cpp) | Vòng đời của C API, biên dịch với thư viện trong gói pip |
+| [`mujoco_ros2_bridge_template.py`](mujoco_ros2_bridge_template.py) | Bridge MuJoCo với ROS 2: `/clock`, `/joint_states`, `/odom`, `/tf`, `/imu/data`, `/scan`, camera, `/cmd_vel` (cần ROS 2 Humble, `--check` thì không cần) |
+| [`mujoco_ros2_control.launch.py`](mujoco_ros2_control.launch.py), [`mujoco_diff_drive.yaml`](mujoco_diff_drive.yaml) | Chạy repo A, repo C dưới `mujoco_ros2_control` (cần ROS 2 Humble) |
+| [`test_mujoco_ros2_bridge.py`](test_mujoco_ros2_bridge.py) | Test cho bridge, API và `mujoco_robots.py`, không cần ROS |
+| [`mujoco_sysid.py`](mujoco_sysid.py) | Code và số liệu của [MuJoCo 04](../mujoco/04_sim_to_real_sysid.md): khớp ma sát, quán tính, trễ; Allan variance; domain randomization (cần numpy, mujoco, chạy khoảng 10 s) |
+| [`test_mujoco_sysid.py`](test_mujoco_sysid.py) | Test cho `mujoco_sysid.py` |
 
 ```bash
 pip install numpy pytest
 python3 -m pytest -q docs/scripts
 ```
+
+Thêm `pip install mujoco` để chạy cả test MuJoCo. Máy không có màn hình thì đặt `MUJOCO_GL=egl` trước lệnh `pytest`.
 
 Không có Ubuntu 22.04 thì có thể chạy phần cần ROS 2 bằng gói Humble của RoboStack, cài qua [micromamba](https://mamba.readthedocs.io/). Đây là môi trường đã dùng để kiểm chứng file 01 và chương 3, 4:
 
