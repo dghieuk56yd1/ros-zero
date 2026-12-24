@@ -12,3 +12,5 @@ Các chương thuật toán, mỗi chương theo đủ sáu bước quy định 
 | [03b. Bộ lọc ước lượng, IMU và scan matching](03b_estimation_filters_imu_icp.md) | Bayes, KF, EKF (Joseph), UKF, ESKF, Mahony/Madgwick, RK2/RK4, covariance cho `robot_localization`, ICP, GICP, NDT | Xong |
 | [4. AMCL](04_amcl.md) | Bộ lọc hạt, mô hình odometry, likelihood field, KLD-sampling, khởi tạo và phục hồi, `map → odom` | Xong |
 | [04. SLAM và lập bản đồ](04_slam_mapping.md) | Occupancy grid log-odds, FastSLAM, pose graph trên $SE(3)$, đóng vòng, SLAM Toolbox, Cartographer, FAST-LIO | Xong |
+| [05. Lập kế hoạch và điều khiển](05_planning_control.md) | Costmap, A\*, D\* Lite, Theta\*, Hybrid A\*, State Lattice, RRT\*, BIT\*, minimum-snap, TOTG, Ruckig, RPP, DWB, TEB, MPPI, PID, LQR, MPC, CTC | Xong |
+| [06. Thị giác và micro-ROS](06_perception_microros.md) | Camera pinhole, Zhang, EPnP, RANSAC, hand-eye $AX=XB$, IBVS, PBVS, lọc pose 6D, XRCE-DDS, `rclc`, đồng bộ giờ, encoder và PWM | Xong |

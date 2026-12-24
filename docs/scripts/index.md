@@ -26,6 +26,14 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`ch04_fake_robot.py`](ch04_fake_robot.py) | Robot giả lập để chạy node `amcl` thật không cần phần cứng (cần ROS 2 Humble) |
 | [`slam_occupancy_posegraph.py`](slam_occupancy_posegraph.py) | Code và số liệu của [04. SLAM và lập bản đồ](../book/04_slam_mapping.md): lưới log-odds, FastSLAM, pose graph, đóng vòng, EKF lặp (cần numpy, chạy khoảng 30 s) |
 | [`test_slam_occupancy_posegraph.py`](test_slam_occupancy_posegraph.py) | Test cho file 04 SLAM, gồm đối chiếu với GTSAM (`pip install gtsam`, thiếu thì bỏ qua) |
+| [`planning_control.py`](planning_control.py) | Code và số liệu của [05. Lập kế hoạch và điều khiển](../book/05_planning_control.md): A\* so với Hybrid A\*, Pure Pursuit so với Regulated Pure Pursuit, costmap, RRT\*, DWB, TEB, MPPI (cần numpy) |
+| [`test_planning_control.py`](test_planning_control.py) | Test cho `planning_control.py`; phần đối chiếu cần `ompl`, thiếu thì bỏ qua |
+| [`trajectory_optimal_control.py`](trajectory_optimal_control.py) | Phần quỹ đạo và điều khiển của file 05: quintic, B-spline, minimum-snap, TOTG, jerk-limited, PID, LQR, MPC, CTC (cần numpy) |
+| [`test_trajectory_optimal_control.py`](test_trajectory_optimal_control.py) | Test cho `trajectory_optimal_control.py`; phần đối chiếu cần `scipy`, `toppra`, `ruckig`, `osqp`, thiếu thì bỏ qua |
+| [`handeye_axxb.py`](handeye_axxb.py) | Kiểm chứng $AX=XB$ cho [06. Thị giác và micro-ROS](../book/06_perception_microros.md): dữ liệu giả có nhiễu, Tsai–Lenz, Park–Martin, tinh chỉnh, suy biến (cần numpy, chạy khoảng 25 s) |
+| [`test_handeye_axxb.py`](test_handeye_axxb.py) | Test cho `handeye_axxb.py`; phần đối chiếu cần OpenCV, thiếu thì bỏ qua |
+| [`perception_microros.py`](perception_microros.py) | Phần còn lại của file 06: hiệu chuẩn camera, EPnP, RANSAC, IBVS/PBVS, lọc pose, khung serial XRCE, ngắt encoder (cần numpy, chạy khoảng 1 phút) |
+| [`test_perception_microros.py`](test_perception_microros.py) | Test cho `perception_microros.py`; phần đối chiếu cần OpenCV, thiếu thì bỏ qua |
 
 ```bash
 pip install numpy pytest

@@ -93,11 +93,13 @@ nav:
           - Động học vi sai và odometry (chương 1): book/01_diff_drive_odometry.md
           - 02b. Động học và động lực học tay máy: book/02b_manipulator_kinematics_dynamics.md
           - PID tốc độ bánh (chương 2): book/02_wheel_speed_pid.md
+          - 05. Lập kế hoạch và điều khiển: book/05_planning_control.md
       - Cảm biến và định vị:
           - LiDAR và khử méo (chương 3): book/03_lidar_deskew.md
           - 03b. Bộ lọc ước lượng, IMU và scan matching: book/03b_estimation_filters_imu_icp.md
           - AMCL (chương 4): book/04_amcl.md
           - 04. SLAM và lập bản đồ: book/04_slam_mapping.md
+          - 06. Thị giác và micro-ROS: book/06_perception_microros.md
   - MuJoCo: mujoco/index.md
   - Phân tích repo:
       - repos/index.md
