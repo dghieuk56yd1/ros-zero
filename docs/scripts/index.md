@@ -14,18 +14,22 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`test_ch03_lidar.py`](test_ch03_lidar.py) | Test cho chương 3, gồm đối chiếu với parser C++ và bridge gốc của repo A |
 | [`ch03_deskew_node.py`](ch03_deskew_node.py) | Node ROS 2 khử méo `/scan` bằng `/odom` (cần ROS 2 Humble) |
 | [`ch03_laser_geometry.cpp`](ch03_laser_geometry.cpp) | Kiểm tra khi nào `laser_geometry` bù chuyển động (cần ROS 2 Humble) |
+| [`ch04_amcl.py`](ch04_amcl.py) | Code và số liệu của [chương 4](../book/04_amcl.md) (cần numpy, chạy khoảng 1 phút) |
+| [`test_ch04_amcl.py`](test_ch04_amcl.py) | Test cho chương 4, gồm đối chiếu với thư viện và node `nav2_amcl` |
+| [`ch04_nav2_amcl.cpp`](ch04_nav2_amcl.cpp) | Giao diện C tới thư viện `nav2_amcl`, test tự biên dịch (cần ROS 2 Humble) |
+| [`ch04_fake_robot.py`](ch04_fake_robot.py) | Robot giả lập để chạy node `amcl` thật không cần phần cứng (cần ROS 2 Humble) |
 
 ```bash
 pip install numpy pytest
 python3 -m pytest -q docs/scripts
 ```
 
-Không có Ubuntu 22.04 thì có thể chạy phần cần ROS 2 bằng gói Humble của RoboStack, cài qua [micromamba](https://mamba.readthedocs.io/). Đây là môi trường đã dùng để kiểm chứng chương 3:
+Không có Ubuntu 22.04 thì có thể chạy phần cần ROS 2 bằng gói Humble của RoboStack, cài qua [micromamba](https://mamba.readthedocs.io/). Đây là môi trường đã dùng để kiểm chứng chương 3 và 4:
 
 ```bash
-micromamba create -n ros -c robostack-humble -c conda-forge ros-humble-rclpy ros-humble-nav-msgs ros-humble-sensor-msgs ros-humble-tf2-ros ros-humble-laser-geometry ros-humble-rmw-fastrtps-cpp compilers pytest
+micromamba create -n ros -c robostack-humble -c conda-forge ros-humble-rclpy ros-humble-nav-msgs ros-humble-sensor-msgs ros-humble-tf2-ros ros-humble-laser-geometry ros-humble-nav2-amcl ros-humble-rmw-fastrtps-cpp compilers pytest
 ```
 
 ```bash
-micromamba run -n ros python -m pytest -q docs/scripts/test_ch03_lidar.py
+micromamba run -n ros python -m pytest -q docs/scripts/test_ch03_lidar.py docs/scripts/test_ch04_amcl.py
 ```
