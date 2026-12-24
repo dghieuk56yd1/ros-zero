@@ -22,8 +22,8 @@ python3 -m pytest -q docs/scripts/test_slam_occupancy_posegraph.py
 |---|---|---|
 | [Odometry, mục 1.3](01_diff_drive_odometry.md#13-odometry-theo-cung-tron) | Pose từ encoder | Dùng làm cạnh odometry của đồ thị |
 | [LiDAR, mục 3.5](03_lidar_deskew.md#deskew) | Khử méo vòng quét | Mọi vòng quét ở đây đã khử méo |
-| [Ước lượng, mục 03b.8](03b_estimation_filters_imu_icp.md#scan-matching) | ICP, GICP, NDT | Tìm vét khi phỏng đoán đầu quá xa |
-| [Ước lượng, mục 03b.5](03b_estimation_filters_imu_icp.md#eskf) | Sai số trên manifold | EKF lặp cho LiDAR-IMU |
+| [Ước lượng, mục 03.8](03_estimation_localization.md#scan-matching) | ICP, GICP, NDT | Tìm vét khi phỏng đoán đầu quá xa |
+| [Ước lượng, mục 03.5](03_estimation_localization.md#eskf) | Sai số trên manifold | EKF lặp cho LiDAR-IMU |
 | [AMCL, mục 4.3](04_amcl.md#43-mo-hinh-toan-va-dan-xuat) | Bộ lọc hạt, resample, `map → odom` | Mỗi hạt mang thêm một bản đồ |
 | [Kiến trúc, mục 01.5](01_architecture_dds_tf2.md#geometry) | $\exp$, $\log$ trên $SE(3)$ | Sai số và Jacobian của cạnh |
 
@@ -220,7 +220,7 @@ $$
 
 **Vì sao viết được thành tích.** Hai landmark chỉ liên hệ với nhau **qua** quỹ đạo: cả hai được nhìn từ cùng một chỗ chưa chắc chắn. Khi quỹ đạo đã cho trước, mỗi phép đo chỉ dính một landmark, nên chúng độc lập. Mỗi hạt vì thế chỉ cần $K$ EKF kích thước $2\times2$, thay cho một EKF $(3+2K)\times(3+2K)$.
 
-**Trọng số.** Hạt $j$ thấy landmark $k$ với innovation $\boldsymbol\nu$ và $S=HP_kH^\top+R$ (đúng công thức của [mục 03b.2](03b_estimation_filters_imu_icp.md#kf)):
+**Trọng số.** Hạt $j$ thấy landmark $k$ với innovation $\boldsymbol\nu$ và $S=HP_kH^\top+R$ (đúng công thức của [mục 03.2](03_estimation_localization.md#kf)):
 
 $$
 w^{[j]}\leftarrow w^{[j]}\,\frac{1}{\sqrt{\det S}}\exp\!\big(-\tfrac12\boldsymbol\nu^\top S^{-1}\boldsymbol\nu\big)
@@ -384,7 +384,7 @@ until |d| small
 
 | Tham số | Vai trò |
 |---|---|
-| $\Omega$ odometry | Từ covariance của [mục 03b.7](03b_estimation_filters_imu_icp.md#integration) |
+| $\Omega$ odometry | Từ covariance của [mục 03.7](03_estimation_localization.md#integration) |
 | $\Omega$ đóng vòng | Từ độ nhọn của điểm khớp; quá lớn thì một vòng sai phá cả bản đồ |
 | $\lambda_0$ | $10^{-4}$; lớn hơn khi phỏng đoán đầu tệ |
 
@@ -704,7 +704,7 @@ Tên tham số trong file YAML chỉ có nghĩa khi biết nó thuộc khối n�
     \min_{T}\ w_o\sum_i\big(1-\mathcal S(T\mathbf p_i)\big)^2+w_t\|\mathbf t-\mathbf t_0\|^2+w_r(\theta-\theta_0)^2
     $$
 
-    với trọng số 1, 10, 40. Hai lò xo này cứu nó trong hành lang (mục 03b.8), và cũng làm nó tin odometry sai.
+    với trọng số 1, 10, 40. Hai lò xo này cứu nó trong hành lang (mục 03.8), và cũng làm nó tin odometry sai.
 - **Đóng vòng** bằng đúng branch and bound của mục 04.4: cửa sổ 7 m và 30°, độ sâu 7, nhận khi điểm từ 0.55.
 - **Tối ưu** mỗi 90 nút, biến gồm cả pose của nút và của submap, Huber với `huber_scale` 10.
 - **Cập nhật ô** nhân odds bằng bảng tra trên số nguyên 16 bit, kẹp $p$ trong $[0.1,0.9]$: cùng toán với log-odds. Hit 0.55 nhân odds với 1.222, miss 0.49 nhân 0.961. Từ 0.5 lên 0.9 cần 11 hit.
@@ -876,7 +876,7 @@ flowchart TB
 <details markdown="1">
 <summary markdown="span">1. Bản đồ thẳng, đẹp, nhưng hành lang 30 m đo được 29.1 m. Lỗi ở đâu?</summary>
 
-Tỉ lệ sai 3 %, đều và không méo: gần như chắc là bán kính bánh. Trong hành lang, scan matching không ràng buộc hướng dọc ([mục 03b.8](03b_estimation_filters_imu_icp.md#scan-matching)), nên chiều dài hoàn toàn do odometry quyết định. Hiệu chỉnh $r$.
+Tỉ lệ sai 3 %, đều và không méo: gần như chắc là bán kính bánh. Trong hành lang, scan matching không ràng buộc hướng dọc ([mục 03.8](03_estimation_localization.md#scan-matching)), nên chiều dài hoàn toàn do odometry quyết định. Hiệu chỉnh $r$.
 </details>
 
 <details markdown="1">

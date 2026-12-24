@@ -114,6 +114,35 @@ def test_quaternion_derivative():
         assert np.allclose(num, 0.5 * g.quat_mul(np.append(ws, 0), q), atol=1e-8)
 
 
+def test_left_and_right_jacobian_and_their_inverse():
+    h = 1e-6
+    for w in random_w(50):
+        rate = RNG.normal(size=3)
+        r = g.exp_so3(w)
+        r_dot = (g.exp_so3(w + h * rate) - g.exp_so3(w - h * rate)) / (2 * h)
+        assert np.allclose(r_dot @ r.T, g.hat(g.left_jacobian(w) @ rate), atol=1e-7)      # fixed frame
+        assert np.allclose(r.T @ r_dot, g.hat(g.left_jacobian(-w) @ rate), atol=1e-7)     # body frame: J_r
+        assert np.allclose(g.left_jacobian_inv(w) @ g.left_jacobian(w), np.eye(3), atol=1e-9)
+        small = 1e-5 * rate                                                               # BCH, first order
+        exact = g.log_so3(g.exp_so3(w) @ g.exp_so3(small))
+        assert np.linalg.norm(exact - w - g.left_jacobian_inv(-w) @ small) < 1e-7
+    assert np.allclose(g.left_jacobian_inv([0, 0, 9e-5]), g.left_jacobian_inv([0, 0, 1.1e-4]), atol=1.1e-5)
+
+
+def test_adjoint_moves_a_twist():
+    for w in random_w(20):
+        t, xi = g.exp_se3(np.concatenate([RNG.normal(size=3), w])), 0.3 * RNG.normal(size=6)
+        assert np.allclose(t @ g.exp_se3(xi) @ g.inv_se3(t), g.exp_se3(g.adjoint(t) @ xi), atol=1e-10)
+
+
+def test_euler_drift_has_a_closed_form():
+    w, dt, n = 3.0, 0.02, 3000
+    x = 0.5 * w * dt
+    angle, norm = g.euler_drift([0, 0, w], dt, n, False)
+    assert angle == pytest.approx(2 * n * (x - math.atan(x)), rel=1e-6)
+    assert norm == pytest.approx((1 + x * x) ** (n / 2), rel=1e-9)
+
+
 def test_slerp_is_the_geodesic_and_takes_the_short_way():
     for w1, w2 in zip(random_w(), random_w()):
         a, b, s = g.quat_exp(w1), g.quat_exp(w2), RNG.uniform()
@@ -333,6 +362,131 @@ def test_deadlock_table(ctx):
     assert call_inside_callback(4, same, same) is False
     assert call_inside_callback(4, Exclusive(), Exclusive()) is True
     assert call_inside_callback(4, both, both) is True
+
+
+def blocked_callers(threads, callers):
+    """Several timer callbacks block at the same time, every callback in a group of its own."""
+    from rclpy.callback_groups import MutuallyExclusiveCallbackGroup as Own
+    from rclpy.executors import MultiThreadedExecutor
+    from std_srvs.srv import Trigger
+    node, results, timers = rclpy.create_node("callers"), [], []
+    gate = threading.Barrier(callers)
+    node.create_service(Trigger, "job2", lambda req, res: res, callback_group=Own())
+
+    def add(i):
+        client = node.create_client(Trigger, "job2", callback_group=Own())
+
+        def tick():
+            timers[i].cancel()
+            try:
+                gate.wait(0.5)                         # make sure that all callers block together
+            except threading.BrokenBarrierError:
+                pass
+            arrived = threading.Event()
+            client.call_async(Trigger.Request()).add_done_callback(lambda _: arrived.set())
+            results.append(arrived.wait(1.0))
+        timers.append(node.create_timer(0.05, tick, callback_group=Own()))
+
+    for i in range(callers):
+        add(i)
+    executor = MultiThreadedExecutor(num_threads=threads)
+    executor.add_node(node)
+    end = time.monotonic() + 4.0
+    while len(results) < callers and time.monotonic() < end:
+        executor.spin_once(timeout_sec=0.05)
+    executor.shutdown(timeout_sec=0.2)
+    node.destroy_node()
+    return results
+
+
+@ros
+def test_one_thread_more_than_the_blocked_callbacks(ctx):
+    assert blocked_callers(2, 2) == [False, False]     # own groups do not help: no thread is left
+    assert blocked_callers(3, 2) == [True, True]
+
+
+# --8<-- [start:window]
+def polling_windows(tasks, horizon):
+    """Single-threaded executor. tasks: (is_timer, cost, arrival times), in executor order.
+    Returns for every task a list of (response time, arrival time)."""
+    queues, log, t = [list(a) for _, _, a in tasks], [[] for _ in tasks], 0.0
+    while t < horizon:
+        ready = [i for i, q in enumerate(queues) if q and q[0] <= t]      # the wait set, read once
+        if not ready:
+            nxt = min((q[0] for q in queues if q), default=horizon)
+            t = max(t, nxt)
+            continue
+        for i in ready:
+            is_timer, cost, arrivals = tasks[i]
+            arrived, start = queues[i].pop(0), t
+            while is_timer and queues[i] and queues[i][0] <= start:
+                queues[i].pop(0)                                          # missed periods are dropped
+            t += cost
+            log[i].append((t - arrived, arrived))
+    return log
+# --8<-- [end:window]
+
+
+def test_response_time_bound():
+    worst = 0.0
+    for _ in range(300):
+        n = RNG.integers(2, 6)
+        cost = RNG.uniform(0.001, 0.03, n)
+        tasks = []
+        for i in range(n):
+            period = cost.sum() * RNG.uniform(1.1, 4.0)
+            due = np.arange(0, 5, period)
+            jitter = 0.0 if i == 0 else 0.3 * period                      # task 0 is a timer
+            tasks.append((i == 0, cost[i], np.sort(due + jitter * RNG.random(len(due)))))
+        for i, done in enumerate(polling_windows(tasks, 6.0)):
+            finish = [a + r for r, a in done]
+            for k, (r, a) in enumerate(done):
+                waiting = sum(f - cost[i] > a for f in finish[:k])        # not yet taken when this one arrived
+                bound = (waiting + 1) * cost.sum() + cost[: i + 1].sum()
+                assert r <= bound + 1e-9
+                worst = max(worst, r / bound)
+    assert worst > 0.7                                                    # the bound is not loose
+
+
+@ros
+def test_response_time_on_the_real_executor(ctx):
+    from rclpy.executors import SingleThreadedExecutor
+    from std_msgs.msg import String
+    node, delays = rclpy.create_node("response"), []
+    node.create_timer(0.20, lambda: time.sleep(0.04))
+    node.create_timer(0.27, lambda: time.sleep(0.03))
+    node.create_subscription(String, "fast", lambda m: delays.append(time.perf_counter() - float(m.data)), 10)
+    source = rclpy.create_node("source")
+    pub, ex = source.create_publisher(String, "fast", 10), SingleThreadedExecutor()
+    ex.add_node(node)
+    spin(ex, 0.5)
+    stop = threading.Event()
+
+    def feed():
+        while not stop.wait(0.03 + 0.05 * RNG.random()):
+            pub.publish(String(data=str(time.perf_counter())))
+    thread = threading.Thread(target=feed)
+    thread.start()
+    spin(ex, 5.0)
+    stop.set()
+    thread.join()
+    assert len(delays) > 50 and 0.02 < max(delays) < 0.140 + 0.03          # bound 140 ms plus overhead
+    node.destroy_node()
+    source.destroy_node()
+
+
+def expected_rounds(m, p):
+    """Mean number of send rounds until all m packets have arrived; each is lost with probability p."""
+    return sum(1 - (1 - p ** k) ** m for k in range(60))
+
+
+def test_expected_rounds_of_a_reliable_message():
+    for m, p in ((3, 0.01), (34, 0.01), (627, 0.01), (34, 0.1)):
+        sim = RNG.geometric(1 - p, size=(20000, m)).max(axis=1).mean()
+        assert sim == pytest.approx(expected_rounds(m, p), rel=0.02)
+    assert expected_rounds(3, 0.01) == pytest.approx(1.030, abs=1e-3)
+    assert expected_rounds(34, 0.01) == pytest.approx(1.293, abs=2e-3)
+    assert expected_rounds(627, 0.01) == pytest.approx(2.060, abs=2e-3)
 
 
 @ros

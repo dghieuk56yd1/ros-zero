@@ -1,4 +1,4 @@
-"""Tests for chapter 03b. Optional parts are skipped when their library is missing:
+"""Tests for chapter 03. Optional parts are skipped when their library is missing:
 ahrs, small_gicp (PyPI), mujoco with repo B, and robot_localization (ROS 2 Humble)."""
 import math
 import os
@@ -280,7 +280,7 @@ def test_registration_matches_small_gicp():
 # ------------------------------------------------------------------ robot_localization
 def chapter_config():
     """The ekf.yaml printed in the chapter, so the book never shows a config that was not run."""
-    text = (ROOT / "docs/book/03b_estimation_filters_imu_icp.md").read_text(encoding="utf-8")
+    text = (ROOT / "docs/book/03_estimation_localization.md").read_text(encoding="utf-8")
     return re.search(r"```yaml title=\"ekf.yaml[^\n]*\n(.*?)```", text, re.S).group(1)
 
 

@@ -1330,7 +1330,7 @@ python3 docs/scripts/fake_esp32_base.py --ros-args -p fault:=a   # hoặc b, c, 
 | `a` | `ros2 topic delay /odom` | $-1.999$ s: dấu thời gian ở tương lai |
 | `b` | `ros2 topic hz /odom` | 6 Hz thay vì 30 Hz |
 | `c` | `tf2_echo odom base_footprint` | `does not exist` lặp mãi: thiếu cạnh `odom → base_footprint` |
-| `d` | `ros2 topic hz /scan` | Khoảng một nửa của 5 Hz, `max` gấp nhiều lần `min`. Log `lidar_bridge` **không** báo, vì chưa im quá `data_timeout` 2 s |
+| `d` | `ros2 topic hz /scan` | 2.5 Hz thay vì 5 Hz. Log `lidar_bridge` **không** báo, vì chưa im quá `data_timeout` 2 s |
 </details>
 
 <details markdown="1">

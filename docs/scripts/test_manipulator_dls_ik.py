@@ -1,4 +1,4 @@
-"""Tests for docs/book/02b_manipulator_kinematics_dynamics.md.
+"""Tests for docs/book/02_kinematics_dynamics.md.
 
 numpy only; the comparisons with repo C, xacro and MuJoCo are skipped where those are missing.
 """
@@ -52,7 +52,11 @@ def test_against_the_kinematics_module_of_repo_c(tmp_path):
     (index / "arm_description").touch()
     shutil.copytree(XACRO.parent, tmp_path / "share/arm_description/urdf")
     env = dict(os.environ, AMENT_PREFIX_PATH=f"{tmp_path}:{os.environ.get('AMENT_PREFIX_PATH', '')}")
-    urdf = subprocess.run(["xacro", str(XACRO)], capture_output=True, text=True, check=True, env=env).stdout
+    run = subprocess.run(["xacro", str(XACRO)], capture_output=True, text=True, env=env)
+    if "ament_index_python" in run.stderr:             # xacro from pip, without ROS 2
+        pytest.skip("this xacro has no ament_index_python")
+    assert run.returncode == 0, run.stderr
+    urdf = run.stdout
     sys.path.insert(0, str(SRC / "arm_ibvs"))
     from arm_ibvs.kinematics import Chain, dls_pinv
     chain = Chain(urdf, "base_link", "tool0")
@@ -232,7 +236,90 @@ def test_dynamics_against_mujoco():
             assert np.allclose(np.vstack([jp, jr]), m.jacobian(q), atol=1e-9)
 
 
+def test_mass_rate_minus_2c_is_skew_and_torque_is_linear_in_the_masses():
+    p, h = m.TWO_R, 1e-6
+    for _ in range(50):
+        q, qd, qdd = RNG.normal(size=(3, 2))
+        mass, c, grav = m.planar_2r(q, qd, **p)
+        rate = (m.planar_2r(q + h * qd, qd, **p)[0] - m.planar_2r(q - h * qd, qd, **p)[0]) / (2 * h)
+        n = rate - 2 * c
+        assert np.allclose(n, -n.T, atol=1e-10)
+        assert np.allclose(m.regressor_2r(q, qd, qdd) @ m.parameters_2r(**p), mass @ qdd + c @ qd + grav)
+    truth = m.parameters_2r(**p)
+    est, rank = m.identify_2r()
+    assert rank == 5 and np.allclose(est, truth, rtol=0.01)
+    est, rank = m.identify_2r(moving=False)            # arm at rest: only the two gravity terms show up
+    assert rank == 2 and np.allclose(est[3:], truth[3:], rtol=0.02)
+
+
 # ------------------------------------------------------------------ mobile bases
+def test_general_wheel_equation_covers_every_base():
+    r, half = 0.055, 0.1115
+    left, right = (m.wheel_row(0, y, 0, 0, r) for y in (half, -half))
+    v, w = ch01.forward(3.0, 5.0, r, 2 * half)
+    assert left @ [v, 0, w] == pytest.approx(3.0) and right @ [v, 0, w] == pytest.approx(5.0)
+    q = np.pi / 4
+    rows = [m.wheel_row(x, y, 0, g, 0.05) for x, y, g in
+            ((.15, .2, -q), (.15, -.2, q), (-.15, .2, q), (-.15, -.2, -q))]
+    a = m.mecanum_inverse(0.05, 0.15, 0.20)
+    assert np.allclose(rows, a)
+    assert np.allclose(a.T @ a, np.diag([4, 4, 4 * 0.35 ** 2]) / 0.05 ** 2)      # columns are orthogonal
+    ring = np.radians([60, 180, 300])
+    kiwi = np.array([m.wheel_row(0.15 * np.cos(t), 0.15 * np.sin(t), t + np.pi / 2, 0, 0.05) for t in ring])
+    rim = 0.05 * kiwi @ [0.2, -0.1, 0.7]
+    t_i = np.stack([-np.sin(ring), np.cos(ring)])
+    assert np.allclose(2 / 3 * t_i @ rim, [0.2, -0.1]) and rim.sum() / (3 * 0.15) == pytest.approx(0.7)
+
+
+def test_parallel_parking_moves_a_differential_drive_sideways():
+    for e in (0.2, 0.05):
+        t = np.eye(4)
+        for s in ([e, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, e], [-e, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, -e]):
+            t = t @ m.exp_se3(s)
+        assert np.allclose(t[:3, :3], np.eye(3)) and t[1, 3] == pytest.approx(-e * np.sin(e))
+        assert abs(t[0, 3]) < e ** 3
+
+
+CORNERS = [(.15, .2), (-.15, .2), (.15, -.2), (-.15, -.2)]
+
+
+def test_skid_steer_slip_factor_from_friction():
+    for wheelbase, track, ratio in ((0.3, 0.4, 1.0), (0.2, 0.4, 1.0), (0.4, 0.3, 0.7)):
+        w = [(sx * wheelbase / 2, sy * track / 2) for sy in (1, -1) for sx in (1, -1)]
+        for wl, wr in ((-3, 3), (3, 5), (10, 12)):                      # any path radius
+            v = m.skid_steer_equilibrium([wl, wl, wr, wr], w, [20] * 4, 0.055, (0.8, 0.8 * ratio))
+            chi = m.slip_factor(wheelbase, track, ratio)
+            assert np.allclose(v[[0, 2]], m.skid_steer_twist(wl, wr, 0.055, track, chi), atol=1e-6)
+            assert abs(v[1]) < 1e-9
+    edge = 1 / np.sqrt(1 + 4 * (0.3 / 0.4) ** 2)                        # front/rear load where the rear sticks
+    for ratio, sticks in ((0.97 * edge, True), (1.05 * edge, False)):
+        v = m.skid_steer_equilibrium([-3, -3, 3, 3], CORNERS, [ratio, 1, ratio, 1], 0.055, iterations=20000)
+        assert (abs(0.055 * 6 / (0.4 * v[2]) - 1) < 1e-3) == sticks
+
+
+def test_skid_steer_against_mujoco():
+    mujoco = pytest.importorskip("mujoco")
+
+    def chi(front):
+        wheels = "".join(f'<body pos="{x} {y} 0"><joint name="j{i}" axis="0 1 0" armature="0.5"/>'
+                         '<geom type="sphere" size="0.055" mass="0.02"/></body>' for i, (x, y) in enumerate(CORNERS))
+        motors = "".join(f'<velocity joint="j{i}" kv="50"/>' for i in range(4))
+        model = mujoco.MjModel.from_xml_string(
+            '<mujoco><option timestep="0.001" cone="elliptic" impratio="20" integrator="implicitfast"/>'
+            '<default><geom condim="3" friction="0.8 0 0" solref="0.04 1" solimp="0.5 0.95 0.002"/></default>'
+            '<worldbody><geom type="plane" size="9 9 .1"/><body pos="0 0 0.055"><freejoint/>'
+            f'<inertial pos="{0.15 * (2 * front - 1)} 0 0" mass="8" diaginertia=".1 .1 .15"/>{wheels}</body>'
+            f'</worldbody><actuator>{motors}</actuator></mujoco>')
+        data = mujoco.MjData(model)
+        data.ctrl[:] = [-3, -3, 3, 3]
+        for _ in range(4000):
+            mujoco.mj_step(model, data)
+        return 0.055 * 6 / (0.4 * data.qvel[5])
+    assert chi(0.5) == pytest.approx(1.5625, rel=0.015)
+    v = m.skid_steer_equilibrium([-3, -3, 3, 3], CORNERS, [0.4, 0.6, 0.4, 0.6], 0.055)
+    assert chi(0.4) == pytest.approx(0.055 * 6 / (0.4 * v[2]), rel=0.015)
+
+
 def test_mobile_base_models():
     r, track, wl, wr = 0.055, 0.223, 3.0, 5.0
     v, w = m.skid_steer_twist(wl, wr, r, track, 1.0)

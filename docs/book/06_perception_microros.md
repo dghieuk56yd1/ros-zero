@@ -22,9 +22,9 @@ python3 -m pytest -q docs/scripts/test_handeye_axxb.py docs/scripts/test_percept
 |---|---|---|
 | [Kiến trúc, mục 01.5](01_architecture_dds_tf2.md#geometry) | $SO(3)$, $SE(3)$, $[\cdot]_\times$, exp và log | Dùng chúng để giải $\mathbf A\mathbf X=\mathbf X\mathbf B$ |
 | [Kiến trúc, mục 01.1](01_architecture_dds_tf2.md#rmw) và [01.2](01_architecture_dds_tf2.md#qos) | DDS, QoS, message lớn bị cắt gói | Bên trong client XRCE, bộ nhớ và khung truyền |
-| [Tay máy, mục 02b.2](02b_manipulator_kinematics_dynamics.md#jacobian), [02b.5](02b_manipulator_kinematics_dynamics.md#ik-numeric), [02b.6](02b_manipulator_kinematics_dynamics.md#clik) | Jacobian, DLS, tránh giới hạn khớp | Ghép với ma trận tương tác của camera |
-| [Bộ lọc, mục 03b.2](03b_estimation_filters_imu_icp.md#kf) và [03b.5](03b_estimation_filters_imu_icp.md#eskf) | Kalman, gating $\chi^2$, trạng thái sai số trên $SO(3)$ | Áp dụng cho pose vật, thêm khởi động lại |
-| [Bộ lọc, mục 03b.8](03b_estimation_filters_imu_icp.md#scan-matching) | Khớp hai tập điểm bằng SVD | Bước cuối của EPnP, bước quay của Park–Martin |
+| [Tay máy, mục 02.2](02_kinematics_dynamics.md#jacobian), [02.5](02_kinematics_dynamics.md#ik-numeric), [02.6](02_kinematics_dynamics.md#clik) | Jacobian, DLS, tránh giới hạn khớp | Ghép với ma trận tương tác của camera |
+| [Bộ lọc, mục 03.2](03_estimation_localization.md#kf) và [03.5](03_estimation_localization.md#eskf) | Kalman, gating $\chi^2$, trạng thái sai số trên $SO(3)$ | Áp dụng cho pose vật, thêm khởi động lại |
+| [Bộ lọc, mục 03.8](03_estimation_localization.md#scan-matching) | Khớp hai tập điểm bằng SVD | Bước cuối của EPnP, bước quay của Park–Martin |
 | [LiDAR, mục 3.4](03_lidar_deskew.md#stamps) | Đồng bộ đồng hồ kiểu NTP và sai số của nó | Trôi đồng hồ, chỗ gắn mốc giờ |
 | [LiDAR, mục 3.2](03_lidar_deskew.md#framing) | Tách khung UART và đồng bộ lại | Khung có byte stuffing và CRC |
 | [PID, mục 2.3](02_wheel_speed_pid.md#speed) | Lượng tử hóa khi đo tốc độ từ encoder | Mất xung và jitter của chu kỳ |
@@ -271,7 +271,7 @@ $$
 \Big\lVert\sum_k\beta_k(\mathbf v_k^{[a]}-\mathbf v_k^{[b]})\Big\rVert^2=\lVert\mathbf c_a-\mathbf c_b\rVert^2
 $$
 
-$\mathbf v^{[a]}$ là 3 số của $\mathbf v$ thuộc điểm điều khiển $a$. Vế trái bậc hai theo $\beta$, nên đặt ẩn mới là các tích $\beta_i\beta_j$ để giải tuyến tính lần đầu, rồi Gauss–Newton trên cả 4 giá trị $\beta$. Có $\beta$ thì có $\mathbf X_i^c$, và pose là phép [khớp hai tập điểm bằng SVD](03b_estimation_filters_imu_icp.md#scan-matching).
+$\mathbf v^{[a]}$ là 3 số của $\mathbf v$ thuộc điểm điều khiển $a$. Vế trái bậc hai theo $\beta$, nên đặt ẩn mới là các tích $\beta_i\beta_j$ để giải tuyến tính lần đầu, rồi Gauss–Newton trên cả 4 giá trị $\beta$. Có $\beta$ thì có $\mathbf X_i^c$, và pose là phép [khớp hai tập điểm bằng SVD](03_estimation_localization.md#scan-matching).
 
 **Bước 5: tinh chỉnh.** Bước 2 nhân chéo nên tối ưu một đại lượng **không phải** điểm ảnh. Vài vòng Gauss–Newton trên sai số chiếu lại sửa điều đó. Jacobian của một điểm $\mathbf P=(X,Y,Z)$ trong frame $c$, với nhiễu $(\delta\boldsymbol\theta,\delta\mathbf t)$ đặt tại tâm vật ($\mathbf q=\mathbf P-\mathbf t$):
 
@@ -725,7 +725,7 @@ $$
 \begin{bmatrix}\mathbf v\\ \boldsymbol\omega\end{bmatrix}=-\lambda\,\hat{\mathbf L}^+\mathbf e
 $$
 
-Mũ trên $\hat{\mathbf L}$ nhắc rằng $Z$ phải ước lượng. Một điểm cho 2 phương trình, cần ít nhất 3 điểm cho 6 bậc tự do, thực tế dùng 4. Gắn vào tay máy thì thay bằng $\dot{\mathbf q}=-\lambda(\hat{\mathbf L}\mathbf J_c)^+\mathbf e$, với $\mathbf J_c$ là [Jacobian](02b_manipulator_kinematics_dynamics.md#jacobian) của camera viết trong frame quang học.
+Mũ trên $\hat{\mathbf L}$ nhắc rằng $Z$ phải ước lượng. Một điểm cho 2 phương trình, cần ít nhất 3 điểm cho 6 bậc tự do, thực tế dùng 4. Gắn vào tay máy thì thay bằng $\dot{\mathbf q}=-\lambda(\hat{\mathbf L}\mathbf J_c)^+\mathbf e$, với $\mathbf J_c$ là [Jacobian](02_kinematics_dynamics.md#jacobian) của camera viết trong frame quang học.
 
 **Bước 4: sai độ sâu có sao không?** Giả sử mọi điểm bị ước lượng $\hat Z=\eta Z$. Với chuyển động tịnh tiến, $\hat{\mathbf L}=\mathbf L/\eta$ nên $\dot{\mathbf e}=-\eta\lambda\,\mathbf e$. Sai số **vẫn về 0**, chỉ đổi tốc độ. Khi có cả quay, sai $\eta$ làm hai phần tịnh tiến và quay phối hợp lệch nhau nên thường chậm hơn, nhưng đích không đổi vì $\mathbf e=\mathbf 0$ vẫn cho lệnh bằng 0. Đây là sức mạnh của IBVS.
 
@@ -746,7 +746,7 @@ $$
 
 Khi đó $\dot{\mathbf t}=\mathbf R\mathbf v=-\lambda\mathbf t$: gốc camera đi **đường thẳng**, góc quay giảm đều quanh trục cố định. Quay và tịnh tiến tách rời, không có kỳ dị cho tới $\theta=180°$. Cái giá: không có gì trong công thức nhắc tới ảnh, nên vật có thể ra khỏi khung hình giữa đường.
 
-**Bước 7: kỳ dị của IBVS.** Ba điểm cho $\mathbf L$ cỡ $6\times6$, nhưng $\det\mathbf L=0$ khi tâm camera nằm trên **mặt trụ** đi qua ba điểm và vuông góc với mặt phẳng của chúng. Thêm điểm thứ tư thì mất kỳ dị này, đổi lại 8 phương trình cho 6 ẩn: có thể tồn tại cực tiểu cục bộ $\mathbf L^+\mathbf e=\mathbf 0$ với $\mathbf e\ne\mathbf 0$. Ngoài ra còn kỳ dị của chính cánh tay ([mục 02b.3](02b_manipulator_kinematics_dynamics.md#singularity)).
+**Bước 7: kỳ dị của IBVS.** Ba điểm cho $\mathbf L$ cỡ $6\times6$, nhưng $\det\mathbf L=0$ khi tâm camera nằm trên **mặt trụ** đi qua ba điểm và vuông góc với mặt phẳng của chúng. Thêm điểm thứ tư thì mất kỳ dị này, đổi lại 8 phương trình cho 6 ẩn: có thể tồn tại cực tiểu cục bộ $\mathbf L^+\mathbf e=\mathbf 0$ với $\mathbf e\ne\mathbf 0$. Ngoài ra còn kỳ dị của chính cánh tay ([mục 02.3](02_kinematics_dynamics.md#singularity)).
 
 **Bước 8: trễ giới hạn $\lambda$.** Ảnh chụp, nén, nhận dạng, truyền lệnh mất tổng cộng $\tau$ giây. Vòng kín trở thành $\dot e(t)=-\lambda\,e(t-\tau)$, phương trình đặc trưng $s+\lambda e^{-s\tau}=0$:
 
@@ -936,7 +936,7 @@ $$
 - 3D: chọn dấu sao cho tích vô hướng với trục khung trước dương.
 - 2D: nhân đôi góc rồi trung bình trên vòng tròn, $\bar\theta=\frac12\arg\sum e^{2i\theta_k}$. $\big\lvert\frac1n\sum e^{2i\theta_k}\big\rvert$ gần 1 là các phép đo đồng ý nhau. Repo C làm cách này (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs.py:88-91`).
 
-**Bước 5: lọc trên $SO(3)\times\mathbb R^3$.** Vật đứng yên hoặc trôi chậm: mô hình bước ngẫu nhiên. Sai lệch viết bằng 6 số, đúng tinh thần [ESKF](03b_estimation_filters_imu_icp.md#eskf):
+**Bước 5: lọc trên $SO(3)\times\mathbb R^3$.** Vật đứng yên hoặc trôi chậm: mô hình bước ngẫu nhiên. Sai lệch viết bằng 6 số, đúng tinh thần [ESKF](03_estimation_localization.md#eskf):
 
 $$
 \mathbf e=\begin{bmatrix}\log(\mathbf R_{z}\hat{\mathbf R}^\top)\\ \mathbf p_z-\hat{\mathbf p}\end{bmatrix},\quad
@@ -959,7 +959,7 @@ $\sigma_{in},\sigma_{out}$ là độ lệch chuẩn của nhiễu trước và s
 
 Bộ lọc này chính là low-pass bậc một có hệ số $G$, nhưng $G$ được **suy ra** từ nhiễu và tốc độ trôi, và tự lớn lên khi mất vài khung hình.
 
-**Bước 7: gate và khởi động lại.** Khi mô hình đúng, $\mathbf e^\top\mathbf S^{-1}\mathbf e\sim\chi^2_6$ ([mục 03b.2](03b_estimation_filters_imu_icp.md#kf)), 99 % dưới 16.8. Vượt thì bỏ. Nhưng nếu vật **thật sự** bị đẩy đi, mọi phép đo đúng đều bị bỏ mãi mãi. Vì vậy phải đếm: bỏ liên tiếp $m$ lần thì tin phép đo. Độ trễ phát hiện là $m\,\Delta t$.
+**Bước 7: gate và khởi động lại.** Khi mô hình đúng, $\mathbf e^\top\mathbf S^{-1}\mathbf e\sim\chi^2_6$ ([mục 03.2](03_estimation_localization.md#kf)), 99 % dưới 16.8. Vượt thì bỏ. Nhưng nếu vật **thật sự** bị đẩy đi, mọi phép đo đúng đều bị bỏ mãi mãi. Vì vậy phải đếm: bỏ liên tiếp $m$ lần thì tin phép đo. Độ trễ phát hiện là $m\,\Delta t$.
 
 **Bước 8: đúng giờ.** Pose trong frame đế:
 

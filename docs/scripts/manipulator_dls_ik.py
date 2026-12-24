@@ -262,6 +262,22 @@ def planar_2r(q, qd, l1, c1, c2, m1, m2, i1, i2, g=9.81):
 # --8<-- [end:planar]
 
 
+# --8<-- [start:regressor]
+def regressor_2r(q, qd, qdd, g=9.81):
+    """tau = Y(q, qd, qdd) @ pi for the 2R arm: every unknown mass property sits in pi."""
+    c, s = np.cos(q[1]), np.sin(q[1])
+    g1, g12 = g * np.cos(q[0]), g * np.cos(q[0] + q[1])
+    return np.array([[qdd[0], qdd[0] + qdd[1],
+                      c * (2 * qdd[0] + qdd[1]) - s * (2 * qd[0] * qd[1] + qd[1] ** 2), g1, g12],
+                     [0.0, qdd[0] + qdd[1], c * qdd[0] + s * qd[0] ** 2, 0.0, g12]])
+
+
+def parameters_2r(l1, c1, c2, m1, m2, i1, i2):
+    return np.array([i1 + m1 * c1 ** 2 + m2 * l1 ** 2, i2 + m2 * c2 ** 2, m2 * l1 * c2,
+                     m1 * c1 + m2 * l1, m2 * c2])
+# --8<-- [end:regressor]
+
+
 TWO_R = dict(l1=0.120, c1=0.060, c2=0.090, m1=0.095, m2=0.170, i1=1.2e-4, i2=5.0e-4)
 
 
@@ -290,6 +306,13 @@ def arm_chain(payload=0.0):
 
 
 # --8<-- [start:bases]
+def wheel_row(x, y, beta, gamma, r):
+    """Row a with wheel rate = a @ [vx, vy, omega]. Wheel at (x, y), rolling direction beta,
+    roller axis turned by gamma from the rolling direction (0 = plain or omni wheel, +-45 deg = Mecanum)."""
+    ax, ay = np.cos(beta + gamma), np.sin(beta + gamma)              # only this direction must not slip
+    return np.array([ax, ay, x * ay - y * ax]) / (r * np.cos(gamma))
+
+
 def skid_steer_twist(wl, wr, r, track, chi):
     """Body twist (v, omega) of a skid-steer base; chi = |y_ICR| spacing / track >= 1."""
     return r * (wr + wl) / 2, r * (wr - wl) / (chi * track)
@@ -306,6 +329,32 @@ def ackermann_angles(kappa, wheelbase, track):
     return (np.arctan2(wheelbase * kappa, 1 - kappa * track / 2),
             np.arctan2(wheelbase * kappa, 1 + kappa * track / 2))
 # --8<-- [end:bases]
+
+
+# --8<-- [start:skid]
+def slip_factor(wheelbase, track, mu_ratio=1.0):
+    """chi of a 4-wheel skid-steer base with equal wheel loads; mu_ratio = lateral / longitudinal grip."""
+    return 1.0 + (mu_ratio * wheelbase / track) ** 2
+
+
+def skid_steer_equilibrium(rates, wheels, loads, r, mu=(1.0, 1.0), iterations=2000):
+    """Body twist [vx, vy, omega] at which the friction forces of all wheels cancel (steady motion).
+
+    That twist minimises the friction power sum N |mu * slip|, a convex function: reweighted
+    least squares. wheels: (x, y) of every contact, rates: wheel speeds (rad/s), loads: N.
+    """
+    a = np.array([row for x, y in wheels for row in ([mu[0], 0, -mu[0] * y], [0, mu[1], mu[1] * x])])
+    b = np.array([v for w in rates for v in (mu[0] * r * w, 0.0)])
+    xi = np.linalg.lstsq(a, b, rcond=None)[0]
+    for _ in range(iterations):
+        slip = np.linalg.norm((a @ xi - b).reshape(-1, 2), axis=1)
+        weight = np.repeat(np.sqrt(np.asarray(loads) / np.maximum(slip, 1e-9)), 2)
+        new = np.linalg.lstsq(a * weight[:, None], b * weight, rcond=None)[0]
+        if np.linalg.norm(new - xi) < 1e-13:
+            break
+        xi = new
+    return xi
+# --8<-- [end:skid]
 
 
 def show_kinematics():
@@ -431,6 +480,27 @@ def show_dynamics():
     grasp = ik_analytic(np.array([0.22, 0, 0.03]), np.radians(170))
     print("at the grasp pose:", rnea(arm_chain(), grasp, zero, zero))
     print("diag M stretched:", np.diag(mass_matrix(arm_chain(), out)))
+    np.set_printoptions(precision=5, suppress=True)
+    print("== Mass parameters of the 2R arm from 200 torque samples, 3 mN.m noise")
+    print("true  ", parameters_2r(**TWO_R))
+    for moving in (True, False):
+        est, rank = identify_2r(moving=moving)
+        print("moving" if moving else "static", est, " rank", rank)
+    np.set_printoptions(precision=4, suppress=True)
+
+
+def identify_2r(noise=0.003, n=200, moving=True, seed=0):
+    """Least-squares estimate of parameters_2r from noisy torque samples; returns (estimate, rank)."""
+    rng = np.random.default_rng(seed)
+    rows, tau = [], []
+    for _ in range(n):
+        q = rng.uniform(-1.5, 1.5, 2)
+        qd, qdd = (rng.normal(size=2) * 4, rng.normal(size=2) * 30) if moving else (np.zeros(2), np.zeros(2))
+        m, c, grav = planar_2r(q, qd, **TWO_R)
+        rows.append(regressor_2r(q, qd, qdd))
+        tau.append(m @ qdd + c @ qd + grav + rng.normal(size=2) * noise)
+    y = np.vstack(rows)
+    return np.linalg.lstsq(y, np.concatenate(tau), rcond=None)[0], np.linalg.matrix_rank(y)
 
 
 def show_bases():
@@ -444,6 +514,31 @@ def show_bases():
           " rank", np.linalg.matrix_rank(a))
     dl, dr = ackermann_angles(1 / 1.0, 0.30, 0.20)
     print(f"Ackermann R = 1 m, wheelbase 0.30, track 0.20: left {np.degrees(dl):.2f}, right {np.degrees(dr):.2f} deg")
+    kiwi = np.array([wheel_row(0.15 * np.cos(t), 0.15 * np.sin(t), t + np.pi / 2, 0.0, 0.05)
+                     for t in np.radians([60, 180, 300])])
+    print("3 omni wheels, forward 0.3 m/s:", kiwi @ [0.3, 0, 0], " turn 1 rad/s:", kiwi @ [0, 0, 1.0])
+    e = 0.2
+    pose = np.eye(4)
+    for step in ([e, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, e], [-e, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, -e]):
+        pose = pose @ exp_se3(step)
+    print("forward, turn, back, turn back by 0.2: net motion", pose[:2, 3], "m")
+
+    print("== Skid-steer slip factor from friction (wheelbase 0.30, track 0.40, r 0.055, 8 kg)")
+    a, half, r, load = 0.15, 0.20, 0.055, 8 * 9.81 / 4
+    wheels = [(a, half), (-a, half), (a, -half), (-a, -half)]
+    print("closed form chi =", slip_factor(0.30, 0.40))
+    for wl, wr in ((-3, 3), (3, 5), (10, 12)):
+        v = skid_steer_equilibrium([wl, wl, wr, wr], wheels, [load] * 4, r)
+        print(f"wheels {wl:3d} / {wr:3d} rad/s: twist {np.round(v, 5)}, chi = {r * (wr - wl) / (0.40 * v[2]):.4f}")
+    for front in (0.5, 0.45, 0.4, 0.35):
+        n = 8 * 9.81 / 2 * np.array([front, 1 - front, front, 1 - front])
+        v = skid_steer_equilibrium([-3, -3, 3, 3], wheels, n, r)
+        print(f"{100 * front:.0f} % of the load on the front axle: chi = {r * 6 / (0.40 * v[2]):.3f}, "
+              f"ICR at x = {-v[1] / v[2] + 0.0:+.3f} m")
+    chi, mu = slip_factor(0.30, 0.40), 0.8
+    force = mu * load * (0.30 / 0.40) / np.sqrt(chi)
+    print(f"turning on the spot, mu = 0.8: {force:.2f} N along each wheel, {force * r:.3f} N.m per motor, "
+          f"{4 * force * chi * half:.1f} W at 1 rad/s")
 
 
 def main():

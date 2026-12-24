@@ -22,8 +22,8 @@ python3 -m pytest -q docs/scripts/test_planning_control.py docs/scripts/test_tra
 |---|---|---|
 | [Odometry, mục 1.3](01_diff_drive_odometry.md#13-odometry-theo-cung-tron) | Robot vi sai chạy theo cung tròn | Dùng cung đó làm bước mở nút, làm rollout |
 | [PID, mục 2.4](02_wheel_speed_pid.md#24-pid-roi-rac-va-cach-chon-he-so) và [2.5](02_wheel_speed_pid.md#windup) | PID rời rạc, đạo hàm trên phép đo, lọc thông thấp, đặt cực, [chống windup bằng kẹp](02_wheel_speed_pid.md#windup) | Back-calculation và so sánh với kẹp |
-| [Tay máy, mục 02b.7](02b_manipulator_kinematics_dynamics.md#dynamics) | $M(\mathbf q)$, $C(\mathbf q,\dot{\mathbf q})$, $\mathbf g(\mathbf q)$, RNEA | Dùng chúng để khử phi tuyến (CTC) |
-| [Tay máy, mục 02b.5](02b_manipulator_kinematics_dynamics.md#ik-numeric) | Nghịch đảo có hãm (DLS) | Levenberg–Marquardt cho TEB |
+| [Tay máy, mục 02.7](02_kinematics_dynamics.md#dynamics) | $M(\mathbf q)$, $C(\mathbf q,\dot{\mathbf q})$, $\mathbf g(\mathbf q)$, RNEA | Dùng chúng để khử phi tuyến (CTC) |
+| [Tay máy, mục 02.5](02_kinematics_dynamics.md#ik-numeric) | Nghịch đảo có hãm (DLS) | Levenberg–Marquardt cho TEB |
 | [SLAM, mục 04.3](04_slam_mapping.md#pose-graph) | Bình phương tối thiểu trên đồ thị thưa | TEB là cùng loại bài toán |
 | [AMCL, mục 4.3](04_amcl.md#43-mo-hinh-toan-va-dan-xuat) | Likelihood field (trường khoảng cách) | Dùng lại hàm khoảng cách cho inflation |
 
@@ -1153,7 +1153,7 @@ $H\succ0$ nên bài toán lồi, nghiệm duy nhất. $|u|\le u_{max}$ và $|\ma
 
 #### Computed Torque Control
 
-Động lực học tay máy ([mục 02b.7](02b_manipulator_kinematics_dynamics.md#dynamics)): $M(\mathbf q)\ddot{\mathbf q}+C(\mathbf q,\dot{\mathbf q})\dot{\mathbf q}+\mathbf g(\mathbf q)=\boldsymbol\tau$. Đặt $\mathbf e=\mathbf q_d-\mathbf q$ và chọn
+Động lực học tay máy ([mục 02.7](02_kinematics_dynamics.md#dynamics)): $M(\mathbf q)\ddot{\mathbf q}+C(\mathbf q,\dot{\mathbf q})\dot{\mathbf q}+\mathbf g(\mathbf q)=\boldsymbol\tau$. Đặt $\mathbf e=\mathbf q_d-\mathbf q$ và chọn
 
 $$
 \boxed{\boldsymbol\tau=M(\mathbf q)\big(\ddot{\mathbf q}_d+K_d\dot{\mathbf e}+K_p\mathbf e\big)+C\dot{\mathbf q}+\mathbf g}
@@ -1254,7 +1254,7 @@ Với một vòng PID có giới hạn rõ như repo A, kẹp (`_references/esp3
 
 Lệch nhỏ: ba cách như một, dùng LQR cho rẻ. Lệch lớn: LQR tưởng mình bẻ lái được bao nhiêu tùy ý nên quay về quá muộn. MPC tuyến tính an toàn nhờ giữ góc trong vùng $\sin e_\theta\approx e_\theta$. MPC phi tuyến dùng được góc lớn hơn nên nhanh hơn. Bài QP có 25 ẩn, số điều kiện của $H$ là 163.
 
-**Computed torque trên tay 2R** của chương 02b, bám sin 1 Hz biên độ 34° và 46°, cập nhật mô-men 500 Hz, $\omega_n=20$ rad/s:
+**Computed torque trên tay 2R** của chương 02, bám sin 1 Hz biên độ 34° và 46°, cập nhật mô-men 500 Hz, $\omega_n=20$ rad/s:
 
 | Bộ điều khiển | RMS khớp 1 | RMS khớp 2 |
 |---|---|---|

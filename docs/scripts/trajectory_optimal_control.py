@@ -525,7 +525,7 @@ def show_mpc():
 
 
 def show_ctc():
-    print("05.6 2R arm of chapter 02b, 1 Hz sine of 34 and 46 deg, torque updated at 500 Hz, wn = 20 rad/s")
+    print("05.6 2R arm of chapter 02, 1 Hz sine of 34 and 46 deg, torque updated at 500 Hz, wn = 20 rad/s")
     heavy = dict(TWO_R, m2=TWO_R["m2"] * 1.3)
     cases = [("joint PD", lambda q, qd, r: joint_pd(q, qd, r, 20.0), TWO_R),
              ("joint PD + gravity", lambda q, qd, r: joint_pd(q, qd, r, 20.0, gravity=True), TWO_R),

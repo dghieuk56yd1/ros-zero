@@ -17,8 +17,8 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`test_linux_ros2_tools.py`](test_linux_ros2_tools.py) | Test cho các file trên; phần cần ROS 2 thiếu thì bỏ qua |
 | [`se3_quaternion_slerp.py`](se3_quaternion_slerp.py) | Code và số liệu của [01. Kiến trúc ROS 2, DDS và TF2](../book/01_architecture_dds_tf2.md): $SE(3)$, quaternion, SLERP, buffer TF2 thu nhỏ (cần numpy) |
 | [`test_architecture_dds_tf2.py`](test_architecture_dds_tf2.py) | Test cho file 01: phần toán chỉ cần numpy, phần QoS, executor, lifecycle, tf2 cần ROS 2 Humble |
-| [`manipulator_dls_ik.py`](manipulator_dls_ik.py) | Code và số liệu của [02b. Động học và động lực học tay máy](../book/02b_manipulator_kinematics_dynamics.md) (cần numpy, chạy khoảng 25 s) |
-| [`test_manipulator_dls_ik.py`](test_manipulator_dls_ik.py) | Test cho file 02b, gồm đối chiếu với động học của repo C (cần `_references/`, `xacro`) và MuJoCo (`pip install mujoco`) |
+| [`manipulator_dls_ik.py`](manipulator_dls_ik.py) | Code và số liệu của [02. Động học và động lực học](../book/02_kinematics_dynamics.md): FK, Jacobian, IK, RNEA, nhận dạng khối lượng, động học các loại đế, slip factor (cần numpy, chạy khoảng 25 s) |
+| [`test_manipulator_dls_ik.py`](test_manipulator_dls_ik.py) | Test cho file 02, gồm đối chiếu với động học của repo C (cần `_references/`, `xacro`) và MuJoCo (`pip install mujoco`) |
 | [`ch01_diff_drive.py`](ch01_diff_drive.py) | Code và số liệu của [chương 1](../book/01_diff_drive_odometry.md) (cần numpy) |
 | [`test_ch01_diff_drive.py`](test_ch01_diff_drive.py) | Test cho chương 1, gồm đối chiếu với C++ gốc của repo A (cần pytest, g++ và `_references/`) |
 | [`ch02_wheel_pid.py`](ch02_wheel_pid.py) | Code và số liệu của [chương 2](../book/02_wheel_speed_pid.md) (cần numpy) |
@@ -27,8 +27,8 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`test_ch03_lidar.py`](test_ch03_lidar.py) | Test cho chương 3, gồm đối chiếu với parser C++ và bridge gốc của repo A |
 | [`ch03_deskew_node.py`](ch03_deskew_node.py) | Node ROS 2 khử méo `/scan` bằng `/odom` (cần ROS 2 Humble) |
 | [`ch03_laser_geometry.cpp`](ch03_laser_geometry.cpp) | Kiểm tra khi nào `laser_geometry` bù chuyển động (cần ROS 2 Humble) |
-| [`estimation_ekf2d.py`](estimation_ekf2d.py) | Code và số liệu của [03b. Bộ lọc ước lượng, IMU và scan matching](../book/03b_estimation_filters_imu_icp.md): EKF 2D encoder + IMU so với dead-reckoning, UKF, ESKF, ICP, NDT (cần numpy, chạy khoảng 40 s) |
-| [`test_estimation_ekf2d.py`](test_estimation_ekf2d.py) | Test cho file 03b; phần đối chiếu cần `ahrs`, `small_gicp` hoặc `robot_localization`, thiếu thì bỏ qua |
+| [`estimation_ekf2d.py`](estimation_ekf2d.py) | Code và số liệu của [03. Ước lượng và định vị](../book/03_estimation_localization.md): EKF 2D encoder + IMU so với dead-reckoning, UKF, ESKF, ICP, NDT (cần numpy, chạy khoảng 40 s) |
+| [`test_estimation_ekf2d.py`](test_estimation_ekf2d.py) | Test cho file 03; phần đối chiếu cần `ahrs`, `small_gicp` hoặc `robot_localization`, thiếu thì bỏ qua |
 | [`ch04_amcl.py`](ch04_amcl.py) | Code và số liệu của [chương 4](../book/04_amcl.md) (cần numpy, chạy khoảng 1 phút) |
 | [`test_ch04_amcl.py`](test_ch04_amcl.py) | Test cho chương 4, gồm đối chiếu với thư viện và node `nav2_amcl` |
 | [`ch04_nav2_amcl.cpp`](ch04_nav2_amcl.cpp) | Giao diện C tới thư viện `nav2_amcl`, test tự biên dịch (cần ROS 2 Humble) |

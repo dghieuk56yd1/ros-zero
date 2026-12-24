@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chapter 03b: Kalman filters, IMU attitude filters, integration error and scan matching.
+"""Chapter 03: Kalman filters, IMU attitude filters, integration error and scan matching.
 
 Run from the repo root to print every number used in the chapter (about 40 s):
     python3 docs/scripts/estimation_ekf2d.py
@@ -458,7 +458,7 @@ def deg(x):
 
 
 def show_gauss():
-    print("03b.1 covariance propagation")
+    print("03.1 covariance propagation")
     f = lambda p: np.array([p[0] * math.cos(p[1]), p[0] * math.sin(p[1])])          # noqa: E731
     rng = np.random.default_rng(1)
     for r, sr, sa in ((3.0, 0.015, math.radians(0.5)), (3.0, 0.015, math.radians(20))):
@@ -485,7 +485,7 @@ def covariance_run(joseph, kind, steps=500, dt=0.02):
 
 
 def show_kf():
-    print("03b.2 linear KF")
+    print("03.2 linear KF")
     x, P = np.array([2.0]), np.array([[0.04]])
     x, P = kf_predict(x, P, np.eye(1), np.array([[0.01]]), 0.5)
     print(f"  predict x={x[0]:.4f} P={P[0, 0]:.4f}")
@@ -523,7 +523,7 @@ def fusion_run(args):
 
 
 def show_ekf(seeds=8):
-    print("03b.3 EKF 2D against dead reckoning, 3 laps of a 1.2 m square, true L 0.229 m, firmware L 0.223 m")
+    print("03.3 EKF 2D against dead reckoning, 3 laps of a 1.2 m square, true L 0.229 m, firmware L 0.223 m")
     truth, enc, gyro = simulate(0, slip=False)
     dist = np.hypot(*np.diff(truth[:, :2], axis=0).T).sum()
     print(f"  {0.02 * len(enc):.0f} s, {dist:.1f} m, {seeds} runs; true bias 0.80 deg/s, true scale {0.229 / 0.223 - 1:.4f}")
@@ -546,7 +546,7 @@ def show_ekf(seeds=8):
 
 
 def show_ukf():
-    print("03b.4 UKF")
+    print("03.4 UKF")
     f = lambda p: np.array([p[0] * math.cos(p[1]), p[0] * math.sin(p[1])])          # noqa: E731
     x, P = np.array([1.0, math.pi / 2]), np.diag([0.02 ** 2, math.radians(15) ** 2])
     pts, wm, wc = sigma_points(x, P)
@@ -611,7 +611,7 @@ def run_imu_filters(data):
 
 
 def show_eskf():
-    print("03b.5 ESKF")
+    print("03.5 ESKF")
     f, w = AttitudeEskf(sigma_th=0.3), np.array([0, 0.5, 0])
     R, rng, b = np.eye(3), np.random.default_rng(3), np.array([0.02, -0.01, 0.015])
     peak = 0.0
@@ -641,7 +641,7 @@ def imu_run(seed):
 
 
 def show_imu(seeds=4):
-    print("03b.6 IMU attitude filters")
+    print("03.6 IMU attitude filters")
     for a in (0.8, 0.4 * 3.0):
         print(f"  accelerating at {a:.2f} m/s^2 on flat floor fakes {deg(math.atan2(a, G)):.2f} deg of tilt")
     b, n, r = math.radians(0.5), 0.003, 100
@@ -660,7 +660,7 @@ def show_imu(seeds=4):
 
 
 def show_rk():
-    print("03b.7 integration")
+    print("03.7 integration")
     w0 = lambda t: 0.5                                                              # noqa: E731
     v0 = lambda t: 0.2                                                              # noqa: E731
     T = math.pi / 2 / 0.5
@@ -699,7 +699,7 @@ def show_rk():
 
 
 def show_cov():
-    print("03b.8 covariance for robot_localization, repo A at 0.2 m/s, 0.5 rad/s, 50 Hz")
+    print("03.8 covariance for robot_localization, repo A at 0.2 m/s, 0.5 rad/s, 50 Hz")
     dt, v, w = 0.02, 0.2, 0.5
     dl, dr = (v - w * c1.L / 2) * dt, (v + w * c1.L / 2) * dt
     print(f"  dl={dl * 1e3:.4f} mm dr={dr * 1e3:.4f} mm tick={TICK * 1e3:.4f} mm")
@@ -764,7 +764,7 @@ def basin_run(args, trials=16):
 
 
 def show_icp():
-    print("03b.9 scan matching, room of chapter 3, 360 rays, 15 mm noise")
+    print("03.9 scan matching, room of chapter 3, 360 rays, 15 mm noise")
     p = np.array([[1.0, 0.0], [0.0, 1.0]])
     q = move((0.5, 0.2, math.radians(30)), p)
     T = fit_rigid(p, q)
@@ -799,7 +799,7 @@ def dense_mults(n, m):
 
 
 def show_cost():
-    print("03b.10 cost: float32 state + covariance, multiplications per predict + update")
+    print("03.10 cost: float32 state + covariance, multiplications per predict + update")
     for name, n, m in (("EKF 2D, n=7, m=3", 7, 3), ("ESKF attitude, n=6, m=3", 6, 3),
                        ("robot_localization, n=15, m=4", 15, 4), ("UKF covariance, n=15, 31 points", 15, 4)):
         mul = dense_mults(n, m) if "UKF" not in name else n ** 3 // 3 + 2 * (2 * n + 1) * (n * n + n * m + m * m)

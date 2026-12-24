@@ -64,6 +64,29 @@ def log_se3(t):
 # --8<-- [end:se3]
 
 
+# --8<-- [start:jac]
+def left_jacobian(w):
+    """J_l(theta): omega in the fixed frame = J_l @ d(theta)/dt. The same matrix as V in exp_se3."""
+    return _v_matrix(np.asarray(w, float))
+
+
+def left_jacobian_inv(w):
+    w = np.asarray(w, float)
+    th, k = np.linalg.norm(w), hat(w)
+    c = 1.0 / 12.0 if th < 1e-4 else (1.0 - 0.5 * th / np.tan(0.5 * th)) / th ** 2
+    return np.eye(3) - 0.5 * k + c * k @ k
+
+
+def adjoint(t):
+    """Move a twist [v, w] from frame B to frame A, given T_AB."""
+    r, p = t[:3, :3], t[:3, 3]
+    a = np.zeros((6, 6))
+    a[:3, :3] = a[3:, 3:] = r
+    a[:3, 3:] = hat(p) @ r
+    return a
+# --8<-- [end:jac]
+
+
 # --8<-- [start:euler]
 def matrix_from_rpy(roll, pitch, yaw):
     """URDF / REP 103 convention: Rz(yaw) @ Ry(pitch) @ Rx(roll)."""
@@ -273,6 +296,14 @@ def main():
     t = exp_se3(xi)
     print("T =\n", t, "\nlog =", log_se3(t))
 
+    print("== Adjoint and left Jacobian")
+    t_lb = inv_se3(make_t(np.eye(3), [0.1, 0.0, 0.18]))            # LiDAR 0.1 m ahead of base_link
+    print("base twist (0.4 m/s, 3 rad/s) seen at the LiDAR:", adjoint(t_lb) @ [0.4, 0, 0, 0, 0, 3.0])
+    th, rate = np.array([0.0, 0.0, np.pi / 2]), np.array([1.0, 0.0, 0.0])
+    print("theta = (0,0,pi/2), theta_dot = (1,0,0) -> omega =", left_jacobian(th) @ rate,
+          " |omega| =", round(float(np.linalg.norm(left_jacobian(th) @ rate)), 4))
+    print("theta_dot for omega = (1,0,0):", left_jacobian_inv(th) @ rate)
+
     print("== Quaternions")
     qa, qb = quat_exp([0, 0, np.pi / 2]), quat_exp([np.pi / 2, 0, 0])
     print("qz90 =", qa, " qx90 =", qb, " qz*qx =", quat_mul(qa, qb), " qx*qz =", quat_mul(qb, qa))
@@ -290,6 +321,8 @@ def main():
     for exact in (False, True):
         e, n = euler_drift([0.0, 0.0, 3.0], 0.02, 3000, exact)
         print("exact " if exact else "Euler ", f"angle error {deg(e):.4g} deg, |q| = {n:.6g}")
+    x = 0.5 * 3.0 * 0.02
+    print(f"closed form: angle error {deg(2 * 3000 * (x - np.arctan(x))):.4g} deg, |q| = {(1 + x * x) ** 1500:.6g}")
 
     print("== tf2 interpolation against the true arc, v = 0.4 m/s, w = 3 rad/s")
     for dt in (1 / 30, 0.1, 0.5, 1.0):
