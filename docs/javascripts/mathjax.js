@@ -12,12 +12,3 @@ window.MathJax = {
     processHtmlClass: "arithmatex"
   }
 };
-
-// Typeset again after a Material page swap (only fires with instant navigation).
-document$.subscribe(() => {
-  if (!window.MathJax.startup || !window.MathJax.startup.output) return;
-  MathJax.startup.output.clearCache();
-  MathJax.typesetClear();
-  MathJax.texReset();
-  MathJax.typesetPromise();
-});

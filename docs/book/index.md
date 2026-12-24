@@ -2,5 +2,6 @@
 
 Các chương thuật toán, mỗi chương theo đủ sáu bước quy định trong `CLAUDE.md`.
 
-!!! info "Trạng thái"
-    Chưa viết. Nội dung bắt đầu sau khi [bản kiểm kê](../00_audit_inventory.md) được xác nhận.
+| Chương | Nội dung | Trạng thái |
+|---|---|---|
+| [1. Động học vi sai và odometry](01_diff_drive_odometry.md) | Động học nghịch và thuận, giới hạn tốc độ bánh, tích phân cung tròn, covariance, hiệu chỉnh $r$ và $L$ | Xong |
