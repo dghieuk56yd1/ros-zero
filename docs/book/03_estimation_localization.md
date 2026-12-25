@@ -1,9 +1,9 @@
 # 03. Ước lượng trạng thái và định vị
 
-!!! abstract "Bước 9/21 · Tầng 3: Thuật toán tổng quát"
-    - **Cần có trước**: công thức Bayes và bộ lọc hạt ([Bước 7](04_amcl.md)), covariance ([Bước 4](01_diff_drive_odometry.md)). Mục 03.5 cần [mục 01.5](01_architecture_dds_tf2.md#geometry).
+!!! abstract "Bước 10/22 · Tầng 3: Thuật toán tổng quát"
+    - **Cần có trước**: công thức Bayes và bộ lọc hạt ([Bước 8](04_amcl.md)), covariance ([Bước 5](01_diff_drive_odometry.md)). Mục 03.5 cần [mục 01.5](01_architecture_dds_tf2.md#geometry).
     - **Học xong làm được**: ghép encoder, IMU và LiDAR bằng EKF, chọn $Q$, $R$, loại phép đo xấu.
-    - **Nối sang bước sau**: khớp vòng quét ở mục 03.8 là viên gạch để dựng bản đồ ở Bước 10.
+    - **Nối sang bước sau**: khớp vòng quét ở mục 03.8 là viên gạch để dựng bản đồ ở Bước 11.
 
 Không cảm biến nào cho biết thẳng robot đang ở đâu. Encoder trượt, gyro trôi, accelerometer lẫn gia tốc của xe, LiDAR chỉ thấy tường. Chương này xây bộ công cụ để gộp chúng: bộ lọc Kalman và các biến thể, bộ lọc hướng IMU, sai số tích phân, ghép vòng quét (scan matching) và bộ lọc hạt để định vị trên bản đồ.
 

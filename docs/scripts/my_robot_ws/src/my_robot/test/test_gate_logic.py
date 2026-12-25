@@ -24,8 +24,9 @@ def scan(**rays):
     ({"r10": 0.5}, 0.5 * math.cos(math.radians(10))),       # y = 0.087 m: inside the corridor
     ({"r10": 1.0}, math.inf),                               # y = 0.174 m: beside it
     ({"r0": math.nan}, math.inf),
-    ({"r0": -math.inf}, 0.12),                              # too close to measure: an obstacle
-    ({"r0": 0.0}, 0.12),
+    ({"r0": -math.inf}, 0.0),                               # too close to measure: contact
+    ({"r20": 0.05}, 0.0),
+    ({"r180": 0.05}, math.inf),
 ])
 def test_clearance(rays, expected):
     assert clearance(scan(**rays), **SCAN) == pytest.approx(expected)
@@ -35,6 +36,12 @@ def test_clearance(rays, expected):
 def test_the_robot_stops_at_the_margin(distance):
     v = speed_limit(distance, margin=0.2, reaction=0.35, decel=0.5)
     assert v * 0.35 + v * v / (2 * 0.5) == pytest.approx(distance - 0.2)
+
+
+def test_the_numbers_in_the_lesson():
+    assert speed_limit(0.55, margin=0.25, reaction=0.35, decel=0.4) == pytest.approx(0.3695, abs=5e-4)
+    assert speed_limit(0.55, margin=0.25, reaction=0.55, decel=0.4) == pytest.approx(0.3170, abs=5e-4)
+    assert 0.4 * 0.55 + 0.4**2 / (2 * 0.4) + 0.25 == pytest.approx(0.67)       # where braking starts at full speed
 
 
 def test_speed_limit_edges():

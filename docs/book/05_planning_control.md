@@ -1,9 +1,9 @@
 # 05. Lập kế hoạch và điều khiển
 
-!!! abstract "Bước 11/21 · Tầng 3: Thuật toán tổng quát"
-    - **Cần có trước**: bản đồ ([Bước 10](04_slam_mapping.md)), PID ([Bước 5](02_wheel_speed_pid.md)). Phần tay máy cần [mục 02.7](02_kinematics_dynamics.md#dynamics).
+!!! abstract "Bước 12/22 · Tầng 3: Thuật toán tổng quát"
+    - **Cần có trước**: bản đồ ([Bước 11](04_slam_mapping.md)), PID ([Bước 6](02_wheel_speed_pid.md)). Phần tay máy cần [mục 02.7](02_kinematics_dynamics.md#dynamics).
     - **Học xong làm được**: chỉnh costmap, bộ tìm đường, bộ bám đường của Nav2 mà biết mình đang đổi số hạng nào.
-    - **Nối sang bước sau**: phần xe đã đủ để chạy baseline Nav2. Bước 12 thêm mắt cho tay máy và đi xuống tận con chip.
+    - **Nối sang bước sau**: phần xe đã đủ để chạy baseline Nav2. Bước 13 thêm mắt cho tay máy và đi xuống tận con chip.
 
 Robot đã biết mình ở đâu ([AMCL](04_amcl.md), [SLAM](04_slam_mapping.md)). Chương này trả lời hai câu còn lại: **đi đường nào** (planner) và **bám đường đó ra sao** (controller), từ costmap đến mô-men khớp.
 

@@ -1,9 +1,9 @@
 # Dòng lệnh ROS 2 Humble từ số 0
 
-!!! abstract "Bước 2/21 · Tầng 1: Công cụ và nền ROS 2"
+!!! abstract "Bước 2/22 · Tầng 1: Công cụ và nền ROS 2"
     - **Cần có trước**: [Bước 1](01_linux_ubuntu_from_zero.md): terminal, quyền, biến môi trường.
     - **Học xong làm được**: build workspace của repo A, xem, gửi và ghi lại mọi topic của một robot giả.
-    - **Nối sang bước sau**: bạn đã thấy topic, QoS, TF từ **bên ngoài**. Bước 3 mở nắp xem bên trong.
+    - **Nối sang bước sau**: bạn đã thấy topic, QoS, TF từ **bên ngoài**. Bước 3 cho bạn tự viết node, Bước 4 mở nắp xem bên trong.
 
 Trang này đi từ workspace trống đến việc tự tìm ra vì sao hai máy không thấy nhau. Mọi ví dụ dùng tên node, topic, service **có thật** trong ba repo của sách.
 
@@ -118,7 +118,7 @@ Tạo package mới `[Đề xuất mới - chưa có trong repo gốc]`:
 ros2 pkg create my_py_pkg --build-type ament_python --node-name my_node --dependencies rclpy geometry_msgs --license Apache-2.0
 ```
 
-`--build-type`: `ament_python` hoặc `ament_cmake`. `--node-name`: tạo sẵn một node rỗng. `--dependencies`: ghi vào `package.xml`.
+`--build-type`: `ament_python` hoặc `ament_cmake`. `--node-name`: tạo sẵn một node rỗng. `--dependencies`: ghi vào `package.xml`. Viết code bên trong package đó: [Bước 3](03_write_ros2_nodes.md).
 
 ### C1.4. Ví dụ từng bước
 

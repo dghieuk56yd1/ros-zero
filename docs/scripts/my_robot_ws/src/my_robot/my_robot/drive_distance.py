@@ -47,7 +47,7 @@ class DriveDistanceServer(Node):
         result, feedback = DriveDistance.Result(), DriveDistance.Feedback()
         best, best_time = 0.0, time.monotonic()
         try:
-            while True:
+            while rclpy.ok():
                 travelled = math.dist(self.pose, start)
                 left = abs(goal.distance) - travelled
                 result.travelled = feedback.travelled = travelled
@@ -67,20 +67,23 @@ class DriveDistanceServer(Node):
                 self.pub.publish(cmd)
                 handle.publish_feedback(feedback)
                 time.sleep(PERIOD)
+            return result
         finally:                                            # every way out ends with a stop
-            self.pub.publish(Twist())
+            if rclpy.ok():                                  # after Ctrl+C nothing can be sent any more
+                self.pub.publish(Twist())
             self.busy = False
     # --8<-- [end:execute]
 
 
 def main():
     rclpy.init()
-    node = DriveDistanceServer()
+    node, executor = DriveDistanceServer(), MultiThreadedExecutor(num_threads=3)
     try:
-        rclpy.spin(node, executor=MultiThreadedExecutor(num_threads=3))
+        rclpy.spin(node, executor=executor)
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
+        executor.shutdown()                                 # waits for execute() to leave
         node.destroy_node()
         rclpy.try_shutdown()
 

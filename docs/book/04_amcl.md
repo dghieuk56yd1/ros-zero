@@ -1,9 +1,9 @@
 # Chương 4. AMCL: định vị trên bản đồ có sẵn
 
-!!! abstract "Bước 7/21 · Tầng 2: Chiếc xe đầu tiên"
-    - **Cần có trước**: mô hình chuyển động và covariance ([Bước 4](01_diff_drive_odometry.md)), vòng quét ([Bước 6](03_lidar_deskew.md)), xác suất cơ bản.
+!!! abstract "Bước 8/22 · Tầng 2: Chiếc xe đầu tiên"
+    - **Cần có trước**: mô hình chuyển động và covariance ([Bước 5](01_diff_drive_odometry.md)), vòng quét ([Bước 7](03_lidar_deskew.md)), xác suất cơ bản.
     - **Học xong làm được**: giải thích từng tham số AMCL của repo A, biết khi nào xe bị lạc và cách cứu.
-    - **Nối sang bước sau**: bạn vừa đi trọn một robot thật, từ bánh xe tới bản đồ. Từ Bước 8, từng ý ở tầng này được làm lại ở dạng tổng quát.
+    - **Nối sang bước sau**: bạn vừa đi trọn một robot thật, từ bánh xe tới bản đồ. Từ Bước 9, từng ý ở tầng này được làm lại ở dạng tổng quát.
     - **Đọc lần đầu**: đọc mục 4.2, các phần *Tại sao cần và hình dung*, *Tự kiểm tra* trong 4.3, rồi 4.6.4 và 4.6.6. Chứng minh, bảng đo và mục 4.6 còn lại để lượt hai.
 
 Odometry ở chương 1 trôi dần, còn vòng quét ở chương 3 chỉ cho biết khoảng cách quanh xe. Chương này ghép hai nguồn đó với một bản đồ đã lưu để tìm vị trí thật của xe, bằng bộ lọc hạt (particle filter) mà Nav2 dùng: AMCL (Adaptive Monte Carlo Localization).

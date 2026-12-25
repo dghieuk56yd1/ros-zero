@@ -38,17 +38,23 @@ public:
   }
 
 private:
-  void on_cmd(const Twist & msg) {cmd_ = msg; cmd_time_ = Clock::now();}
+  void on_cmd(const Twist & msg)
+  {
+    if (std::isfinite(msg.linear.x) && std::isfinite(msg.angular.z)) {
+      cmd_ = msg;
+      cmd_time_ = Clock::now();
+    }
+  }
 
   void on_scan(const LaserScan & msg)
   {
     distance_ = std::numeric_limits<double>::infinity();
     for (size_t i = 0; i < msg.ranges.size(); ++i) {
-      const double r = std::max(msg.ranges[i], msg.range_min);
-      if (std::isnan(msg.ranges[i]) || r > msg.range_max) {continue;}
-      const double angle = msg.angle_min + i * msg.angle_increment;
+      const double r = msg.ranges[i], angle = msg.angle_min + i * msg.angle_increment;
+      if (std::isnan(r) || r > msg.range_max || std::cos(angle) <= 0) {continue;}
+      if (r < msg.range_min) {distance_ = 0.0; break;}      // too close to measure: contact
       const double x = r * std::cos(angle), y = r * std::sin(angle);
-      if (x > 0 && std::abs(y) <= half_width_) {distance_ = std::min(distance_, x);}
+      if (std::abs(y) <= half_width_) {distance_ = std::min(distance_, x);}
     }
     scan_time_ = Clock::now();
   }
@@ -58,7 +64,8 @@ private:
     Twist out;                                              // zero: a stop until proven otherwise
     const auto now = Clock::now();
     if (now - cmd_time_ < timeout_ && now - scan_time_ < timeout_) {
-      const double free = std::max(distance_ - margin_, 0.0), b = decel_ * reaction_;
+      const double age = std::chrono::duration<double>(now - scan_time_).count();
+      const double free = std::max(distance_ - margin_, 0.0), b = decel_ * (reaction_ + age);
       const double v_max = std::sqrt(b * b + 2 * decel_ * free) - b;
       const double v = cmd_.linear.x, scale = v > v_max ? v_max / v : 1.0;
       out.linear.x = v * scale;

@@ -1,7 +1,7 @@
 # 06. Thị giác và micro-ROS
 
-!!! abstract "Bước 12/21 · Tầng 3: Thuật toán tổng quát"
-    - **Cần có trước**: Jacobian ([Bước 8](02_kinematics_dynamics.md)), bộ lọc Kalman ([Bước 9](03_estimation_localization.md)), QoS ([mục 01.2](01_architecture_dds_tf2.md#qos)).
+!!! abstract "Bước 13/22 · Tầng 3: Thuật toán tổng quát"
+    - **Cần có trước**: Jacobian ([Bước 9](02_kinematics_dynamics.md)), bộ lọc Kalman ([Bước 10](03_estimation_localization.md)), QoS ([mục 01.2](01_architecture_dds_tf2.md#qos)).
     - **Học xong làm được**: hiệu chuẩn camera, tìm tư thế vật, điều khiển tay theo ảnh, viết firmware micro-ROS không rớt nhịp.
     - **Nối sang bước sau**: hết phần lý thuyết. Tầng 4 cho bạn chỗ thử mọi thứ mà không sợ hỏng robot.
 

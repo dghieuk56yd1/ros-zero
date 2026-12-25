@@ -1,9 +1,9 @@
 # Chương 1. Động học vi sai và odometry
 
-!!! abstract "Bước 4/21 · Tầng 2: Chiếc xe đầu tiên"
+!!! abstract "Bước 5/22 · Tầng 2: Chiếc xe đầu tiên"
     - **Cần có trước**: khung tọa độ ở [mục 01.6](01_architecture_dds_tf2.md#tf2), sin, cos, đạo hàm.
     - **Học xong làm được**: từ `/cmd_vel` ra tốc độ hai bánh, từ xung encoder ra vị trí xe, và biết vị trí đó sai cỡ bao nhiêu.
-    - **Nối sang bước sau**: ở đây tính được tốc độ bánh **cần có**. Bước 5 làm cho bánh quay đúng tốc độ đó.
+    - **Nối sang bước sau**: ở đây tính được tốc độ bánh **cần có**. Bước 6 làm cho bánh quay đúng tốc độ đó.
     - **Đọc lần đầu**: ở mỗi mục, đọc *Tại sao cần*, *Hình dung*, *Ví dụ tính số* và *Tự kiểm tra* trước. Phần dẫn xuất và phân tích để lượt hai.
 
 Chương này đi từ lệnh vận tốc `/cmd_vel` xuống tốc độ hai bánh, rồi từ xung encoder ngược lên pose trong `/odom`. Sau đó tính độ bất định của pose và hiệu chỉnh hai tham số hình học $r$, $L$. Code gốc để đối chiếu là firmware của repo A (AMR ESP32).
@@ -245,7 +245,7 @@ $\omega_l=\frac{-0.2-0.05575}{0.055}=-4.65$, $\omega_r=\frac{-0.2+0.05575}{0.055
 
 Trong nhà không có GPS. Vòng quét LiDAR của repo A chỉ tới 4.8 lần mỗi giây, còn bộ điều khiển cần biết vị trí đều đặn hơn nhiều. Encoder thì luôn có mặt, 50 lần mỗi giây, không cần nhìn thấy gì.
 
-Odometry là nguồn vị trí **mượt và liên tục** đó. Khử méo LiDAR ([Bước 6](03_lidar_deskew.md)), AMCL ([Bước 7](04_amcl.md)) và Nav2 đều đứng trên nó.
+Odometry là nguồn vị trí **mượt và liên tục** đó. Khử méo LiDAR ([Bước 7](03_lidar_deskew.md)), AMCL ([Bước 8](04_amcl.md)) và Nav2 đều đứng trên nó.
 
 #### Hình dung
 
@@ -468,7 +468,7 @@ $\Delta s=0$ nên $x,y$ giữ nguyên. $\Delta\theta=\frac{200\cdot0.43197\ \tex
 
 Odometry nói xe ở $x=2.00$ m, LiDAR nói $x=2.05$ m. Tin ai? Nếu odometry đang sai cỡ 3 mm thì nên nghi LiDAR. Nếu odometry đang sai cỡ 10 cm thì nên nghe LiDAR.
 
-Vì vậy một pose không kèm **độ sai dự kiến** thì gần như vô dụng với bộ lọc phía sau. [Bước 9](03_estimation_localization.md) dùng đúng con số này để trộn các cảm biến.
+Vì vậy một pose không kèm **độ sai dự kiến** thì gần như vô dụng với bộ lọc phía sau. [Bước 10](03_estimation_localization.md) dùng đúng con số này để trộn các cảm biến.
 
 #### Hình dung
 

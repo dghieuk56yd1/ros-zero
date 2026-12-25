@@ -1,9 +1,9 @@
 # 04. SLAM và lập bản đồ
 
-!!! abstract "Bước 10/21 · Tầng 3: Thuật toán tổng quát"
-    - **Cần có trước**: khớp vòng quét ([mục 03.8](03_estimation_localization.md#scan-matching)), AMCL ([Bước 7](04_amcl.md)).
+!!! abstract "Bước 11/22 · Tầng 3: Thuật toán tổng quát"
+    - **Cần có trước**: khớp vòng quét ([mục 03.8](03_estimation_localization.md#scan-matching)), AMCL ([Bước 8](04_amcl.md)).
     - **Học xong làm được**: dựng bản đồ, hiểu vì sao một vòng đóng sai phá cả bản đồ, chỉnh SLAM Toolbox.
-    - **Nối sang bước sau**: đã có bản đồ và vị trí. Bước 11 quyết định đi đường nào.
+    - **Nối sang bước sau**: đã có bản đồ và vị trí. Bước 12 quyết định đi đường nào.
 
 [AMCL](04_amcl.md) cần một bản đồ có sẵn. Chương này trả lời câu trước đó: bản đồ ấy từ đâu ra, khi chính vị trí của robot cũng chưa biết. SLAM (Simultaneous Localization and Mapping) ước lượng cả hai cùng lúc.
 

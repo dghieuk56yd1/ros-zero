@@ -1,9 +1,9 @@
 # Repo 2. Đội AGV phân loại hàng (`sorting-robot-sim`)
 
-!!! abstract "Bước 18/21 · Tầng 5: Ba robot thật"
-    - **Cần có trước**: A\* ([mục 05.2](../book/05_planning_control.md#graph-search)), động học vi sai ([Bước 4](../book/01_diff_drive_odometry.md)).
+!!! abstract "Bước 19/22 · Tầng 5: Ba robot thật"
+    - **Cần có trước**: A\* ([mục 05.2](../book/05_planning_control.md#graph-search)), động học vi sai ([Bước 5](../book/01_diff_drive_odometry.md)).
     - **Học xong làm được**: lập đường cho nhiều robot theo thời gian, tìm nút thắt của cả đội.
-    - **Nối sang bước sau**: Bước 19 rời mặt sàn: cùng cách mổ xẻ, nhưng cho một cánh tay.
+    - **Nối sang bước sau**: Bước 20 rời mặt sàn: cùng cách mổ xẻ, nhưng cho một cánh tay.
 
 Bốn mươi AGV hai bánh, sàn lưới 62 × 26 ô, 15 băng tải, robot nghiêng khay đổ kiện xuống lỗ. **Không có cánh tay**, không có camera nhận dạng, không có behavior tree. Cái khó của repo này nằm ở chỗ khác: cho 40 robot chạy chung một mặt sàn mà không đâm nhau. Trang này tìm ra nguyên nhân gốc của lần chạm khay đã ghi ở bản kiểm kê, và một giới hạn tải mà bản thiết kế chưa thấy.
 

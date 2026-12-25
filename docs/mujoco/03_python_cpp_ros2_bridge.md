@@ -1,9 +1,9 @@
 # MuJoCo 03. Python, C++ và cầu nối ROS 2
 
-!!! abstract "Bước 15/21 · Tầng 4: Mô phỏng"
-    - **Cần có trước**: [Bước 13](01_mjcf_modeling_urdf2mjcf.md), executor và QoS ([mục 01.3](../book/01_architecture_dds_tf2.md#executor)).
+!!! abstract "Bước 16/22 · Tầng 4: Mô phỏng"
+    - **Cần có trước**: [Bước 14](01_mjcf_modeling_urdf2mjcf.md), executor và QoS ([mục 01.3](../book/01_architecture_dds_tf2.md#executor)).
     - **Học xong làm được**: phát `/scan`, `/odom`, `/clock` từ MuJoCo để RViz và SLAM Toolbox đọc như robot thật.
-    - **Nối sang bước sau**: mô phỏng đã nói tiếng ROS 2. Bước 16 hỏi: tin nó được tới đâu?
+    - **Nối sang bước sau**: mô phỏng đã nói tiếng ROS 2. Bước 17 hỏi: tin nó được tới đâu?
 
 SLAM Toolbox của repo A không biết và không cần biết phía sau `/scan` là LDS-006 hay `mj_multiRay`. Trang này biến một file MJCF thành thứ mà phần mềm ROS 2 có sẵn không phân biệt được với robot thật: đúng topic, đúng đơn vị, đúng frame, và quan trọng nhất là **đúng mốc thời gian**.
 

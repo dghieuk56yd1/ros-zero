@@ -1,0 +1,7 @@
+# Public edition on GitHub Pages:  mkdocs build --strict -f mkdocs.public.yml -d <new empty folder>
+INHERIT: mkdocs.yml
+site_url: https://dghieuk56yd1.github.io/ros2-algorithm-masterbook/
+hooks:
+  - docs/scripts/public_links.py
+exclude_docs: |
+  __pycache__/

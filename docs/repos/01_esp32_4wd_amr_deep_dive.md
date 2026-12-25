@@ -1,9 +1,9 @@
 # Repo 1. Xe AMR dùng ESP32 (`esp32-4wd-amr-ros2-humble`)
 
-!!! abstract "Bước 17/21 · Tầng 5: Ba robot thật"
+!!! abstract "Bước 18/22 · Tầng 5: Ba robot thật"
     - **Cần có trước**: trọn tầng 2, thêm costmap ([mục 05.1](../book/05_planning_control.md#costmap)) và micro-ROS ([mục 06.6](../book/06_perception_microros.md#micro-ros)).
     - **Học xong làm được**: chỉ ra lỗi thật trong firmware và cấu hình Nav2, biết sửa cái nào trước.
-    - **Nối sang bước sau**: một xe đã rõ. Bước 18 hỏi: bốn mươi xe thì sao?
+    - **Nối sang bước sau**: một xe đã rõ. Bước 19 hỏi: bốn mươi xe thì sao?
 
 Tên repo có chữ "4wd", nhưng code mô tả một xe **2 bánh chủ động và 1 bánh mắt trâu**. Mọi kết luận dưới đây lấy theo code. Lỗi đáng sửa trước nhất cũng không nằm ở PID hay Nav2: firmware đổi vận tốc đặt tức thì, bánh trượt, và encoder không thể biết điều đó.
 
@@ -582,7 +582,7 @@ Ba tham số giả định theo thứ tự ảnh hưởng: mô-men hãm (L298N s
 
 ## Nguồn
 
-- Mã nguồn repo ở commit ghi trong [`CLAUDE.md`](https://github.com/duonghieuk56yd1-ai/ros-zero/blob/main/CLAUDE.md), đọc trực tiếp.
+- Mã nguồn repo ở commit ghi trong [bản kiểm kê](../00_audit_inventory.md), đọc trực tiếp.
 - `nav2_bringup/launch/navigation_launch.py`, nhánh `humble`: <https://github.com/ros-navigation/navigation2/blob/humble/nav2_bringup/launch/navigation_launch.py>
 - REP-103: <https://www.ros.org/reps/rep-0103.html>, REP-105: <https://www.ros.org/reps/rep-0105.html>, REP-117: <https://www.ros.org/reps/rep-0117.html>
 - R. C. Coulter, *Implementation of the Pure Pursuit Path Tracking Algorithm*, CMU-RI-TR-92-01, 1992.
