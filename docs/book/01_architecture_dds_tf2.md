@@ -1,9 +1,9 @@
 # 01. Kiến trúc ROS 2, DDS và TF2
 
-!!! abstract "Bước 3/21 · Tầng 1: Công cụ và nền ROS 2"
-    - **Cần có trước**: [Bước 2](../02_ros2_cli_from_zero.md). Phần toán cần ma trận và đạo hàm.
+!!! abstract "Bước 4/22 · Tầng 1: Công cụ và nền ROS 2"
+    - **Cần có trước**: [Bước 2](../02_ros2_cli_from_zero.md), [Bước 3](../03_write_ros2_nodes.md). Phần toán cần ma trận và đạo hàm.
     - **Học xong làm được**: chọn QoS có lý do, tránh callback chờ nhau mãi, đọc cây TF, viết URDF.
-    - **Nối sang bước sau**: TF cho **khung tọa độ**. Bước 4 tính ra con số cho cạnh `odom → base_footprint`. Đọc lần đầu có thể bỏ 01.4 và phần exp/log ở 01.5, quay lại khi tới Bước 8.
+    - **Nối sang bước sau**: TF cho **khung tọa độ**. Bước 5 tính ra con số cho cạnh `odom → base_footprint`. Đọc lần đầu có thể bỏ 01.4 và phần exp/log ở 01.5, quay lại khi tới Bước 9.
 
 Phần nền cho mọi chương sau: message đi qua mạng thế nào, callback được chạy khi nào, và vị trí của mọi vật được biểu diễn, nối và nội suy ra sao.
 

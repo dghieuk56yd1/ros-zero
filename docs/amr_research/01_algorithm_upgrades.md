@@ -1,9 +1,9 @@
 # AMR 1. Nâng cấp thuật toán cho cấu hình 4WD
 
-!!! abstract "Bước 20/21 · Tầng 6: Nâng cấp và nghiên cứu"
-    - **Cần có trước**: [Bước 17](../repos/01_esp32_4wd_amr_deep_dive.md), EKF ([mục 03.3](../book/03_estimation_localization.md#ekf)), bộ bám đường ([mục 05.5](../book/05_planning_control.md#tracking)). Nên chạy xong baseline Nav2 của [khóa Udemy](../roadmap.md#udemy).
+!!! abstract "Bước 21/22 · Tầng 6: Nâng cấp và nghiên cứu"
+    - **Cần có trước**: [Bước 18](../repos/01_esp32_4wd_amr_deep_dive.md), EKF ([mục 03.3](../book/03_estimation_localization.md#ekf)), bộ bám đường ([mục 05.5](../book/05_planning_control.md#tracking)). Nên chạy xong baseline Nav2 của [khóa Udemy](../roadmap.md#udemy).
     - **Học xong làm được**: biết mỗi nâng cấp mang lại bao nhiêu milimét, và cái nào không đáng làm.
-    - **Nối sang bước sau**: ở đây giữ bánh, đổi thuật toán. Bước 21 đổi luôn loại bánh.
+    - **Nối sang bước sau**: ở đây giữ bánh, đổi thuật toán. Bước 22 đổi luôn loại bánh.
 
 Trang này trả lời một câu: từ một cấu hình Nav2 chuẩn, sửa cái gì thì được bao nhiêu? Mỗi nâng cấp được đo riêng, trên cùng một bài chạy, rồi cộng dồn thành bảng ablation ở [N1.9](#ablation).
 

@@ -1,9 +1,9 @@
 # MuJoCo 02. Vật lý, tiếp xúc và bộ giải
 
-!!! abstract "Bước 14/21 · Tầng 4: Mô phỏng"
-    - **Cần có trước**: [Bước 13](01_mjcf_modeling_urdf2mjcf.md), phương trình bánh xe ([mục 02.8](../book/02_kinematics_dynamics.md#bases)).
+!!! abstract "Bước 15/22 · Tầng 4: Mô phỏng"
+    - **Cần có trước**: [Bước 14](01_mjcf_modeling_urdf2mjcf.md), phương trình bánh xe ([mục 02.8](../book/02_kinematics_dynamics.md#bases)).
     - **Học xong làm được**: chọn tiếp xúc, ma sát, bộ giải; biết vật trôi khỏi tay kẹp vì đâu.
-    - **Nối sang bước sau**: robot đã đúng **vật lý**. Bước 15 nối nó vào ROS 2.
+    - **Nối sang bước sau**: robot đã đúng **vật lý**. Bước 16 nối nó vào ROS 2.
 
 Một khối hộp nằm yên trên sàn MuJoCo thật ra đang lún 0.37 mm. Kẹp chặt nó bằng lực gấp 16 lần mức cần thiết, nó vẫn trôi xuống 17 mm mỗi giây. Cả hai đều không phải lỗi, chúng là hệ quả tính được của mô hình tiếp xúc mềm. Trang này dẫn ra các công thức đó, kiểm lại bằng mô phỏng, rồi dùng chúng để cấu hình tay kẹp, xe 4 bánh và bánh Mecanum.
 

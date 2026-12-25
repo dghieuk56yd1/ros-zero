@@ -1,7 +1,7 @@
 # AMR 2. Chuyển sang bánh Mecanum
 
-!!! abstract "Bước 21/21 · Tầng 6: Nâng cấp và nghiên cứu"
-    - **Cần có trước**: [Bước 20](01_algorithm_upgrades.md), phương trình bánh ([mục 02.8](../book/02_kinematics_dynamics.md#bases)), ba mô hình bánh Mecanum ([MuJoCo 02.7](../mujoco/02_physics_contacts_solvers.md#wheels)).
+!!! abstract "Bước 22/22 · Tầng 6: Nâng cấp và nghiên cứu"
+    - **Cần có trước**: [Bước 21](01_algorithm_upgrades.md), phương trình bánh ([mục 02.8](../book/02_kinematics_dynamics.md#bases)), ba mô hình bánh Mecanum ([MuJoCo 02.7](../mujoco/02_physics_contacts_solvers.md#wheels)).
     - **Học xong làm được**: viết động học, phát hiện bánh hỏng, cấu hình Nav2 cho xe đi mọi hướng, và quyết định có nên đổi bánh không.
     - **Sau bước này**: hết lộ trình. Chọn đề tài ở [mục 7 của Lộ trình](../roadmap.md#thesis).
 

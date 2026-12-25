@@ -1,9 +1,9 @@
 # Chương 3. LiDAR và khử méo do chuyển động
 
-!!! abstract "Bước 6/21 · Tầng 2: Chiếc xe đầu tiên"
-    - **Cần có trước**: vị trí xe theo thời gian ([Bước 4](01_diff_drive_odometry.md)), TF theo thời gian ([mục 01.6](01_architecture_dds_tf2.md#tf2)).
+!!! abstract "Bước 7/22 · Tầng 2: Chiếc xe đầu tiên"
+    - **Cần có trước**: vị trí xe theo thời gian ([Bước 5](01_diff_drive_odometry.md)), TF theo thời gian ([mục 01.6](01_architecture_dds_tf2.md#tf2)).
     - **Học xong làm được**: biến byte từ LiDAR thành `LaserScan` đúng mốc giờ, và nắn lại vòng quét bị méo khi xe chạy.
-    - **Nối sang bước sau**: đã có odometry và vòng quét. Bước 7 ghép hai thứ đó với một bản đồ.
+    - **Nối sang bước sau**: đã có odometry và vòng quét. Bước 8 ghép hai thứ đó với một bản đồ.
     - **Đọc lần đầu**: ở mỗi mục, đọc *Tại sao cần*, *Hình dung*, *Ví dụ tính số* và *Tự kiểm tra* trước. Phần dẫn xuất và phân tích để lượt hai.
 
 Chương 1 và 2 cho tư thế xe và tốc độ bánh. Chương này đi theo dữ liệu LiDAR của repo A từ byte trên UART đến `sensor_msgs/LaserScan`, rồi sửa hai lỗi về thời gian: mốc giờ của vòng quét và méo do xe di chuyển trong lúc quét (motion distortion).
@@ -12,7 +12,7 @@ Chương 1 và 2 cho tư thế xe và tốc độ bánh. Chương này đi theo 
     - **Đã chạy**: toàn bộ code và số liệu ([`ch03_lidar.py`](../scripts/ch03_lidar.py), 26 test trong [`test_ch03_lidar.py`](../scripts/test_ch03_lidar.py)). Một test biên dịch `amr_lds006.cpp` và `amr_scan_packet.cpp` gốc rồi so từng khung, từng tia; một test gọi hàm gốc trong `bridge_node.py`. Số trong các bước tính tay và phần tự kiểm tra: [`test_tier2_examples.py`](../scripts/test_tier2_examples.py).
     - **Đã chạy trên ROS 2 Humble của RoboStack** (conda, Python 3.14, không phải Ubuntu 22.04): node [`ch03_deskew_node.py`](../scripts/ch03_deskew_node.py), phép thử [`ch03_laser_geometry.cpp`](../scripts/ch03_laser_geometry.cpp) với `laser_geometry` 2.4.1, và 36 test chức năng gốc của `amr_lidar_bridge` (đều pass).
     - **Mô phỏng, không phải robot thật**: sai số méo tính trên một phòng 6 m x 4 m giả lập, tia không nhiễu.
-    - **Chưa chạy**: firmware và cảm biến thật; ảnh hưởng của khử méo lên slam_toolbox. Ảnh hưởng lên AMCL đo ở [Bước 7](04_amcl.md#462-tham-so-chinh-inh).
+    - **Chưa chạy**: firmware và cảm biến thật; ảnh hưởng của khử méo lên slam_toolbox. Ảnh hưởng lên AMCL đo ở [Bước 8](04_amcl.md#462-tham-so-chinh-inh).
 
 ```bash
 pip install numpy pytest
@@ -535,7 +535,7 @@ Sai số RMS giảm một nửa (từ $T/\sqrt3$ xuống $T/\sqrt{12}$), và c�
 
 LiDAR rẻ quay chậm. Trong 208 ms của một vòng, xe xoay 0.4 rad/s đã quay thêm 4.8°. Tia đầu và tia cuối cùng nhìn một hướng nhưng thấy bức tường ở hai chỗ khác nhau. Trong phòng giả lập, điểm quét lệch tới 29 cm.
 
-SLAM nhìn vòng quét méo đó dễ vẽ tường dày hoặc tường đôi. AMCL thì chấm điểm sai cho hạt đúng ([Bước 7](04_amcl.md#462-tham-so-chinh-inh) đo được phần thiệt hại này).
+SLAM nhìn vòng quét méo đó dễ vẽ tường dày hoặc tường đôi. AMCL thì chấm điểm sai cho hạt đúng ([Bước 8](04_amcl.md#462-tham-so-chinh-inh) đo được phần thiệt hại này).
 
 #### Hình dung
 

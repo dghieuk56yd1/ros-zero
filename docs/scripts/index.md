@@ -5,7 +5,7 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | Script | Việc |
 |---|---|
 | [`check_references.py`](check_references.py) | Kiểm tra mọi đường dẫn `_references/...` đã trích có tồn tại, số dòng nằm trong file |
-| [`check_path.py`](check_path.py) | Kiểm tra thứ tự 21 bước khớp nhau giữa `mkdocs.yml`, khung đầu trang và [lộ trình](../roadmap.md) |
+| [`check_path.py`](check_path.py) | Kiểm tra thứ tự 22 bước khớp nhau giữa `mkdocs.yml`, khung đầu trang và [lộ trình](../roadmap.md) |
 | [`public_links.py`](public_links.py) | Hook của MkDocs cho bản công khai (`mkdocs.public.yml`): link tới file code mở trên GitHub thay vì tải về |
 | [`gen_yaml_appendix.py`](gen_yaml_appendix.py) | Sinh [phụ lục tham số YAML](../repos/yaml_parameters.md) (cần PyYAML) |
 | [`ros_env.sh`](ros_env.sh) | Nạp ROS 2 và workspace an toàn trong script, dùng ở [Linux từ số 0](../01_linux_ubuntu_from_zero.md) (`source`, không chạy trực tiếp) |
@@ -13,7 +13,9 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`amr-bringup.service`](amr-bringup.service) | Dịch vụ `systemd` chạy bringup của repo A khi khởi động máy |
 | [`99-robot-serial.rules`](99-robot-serial.rules) | Luật `udev` cho `/dev/esp32_base`, `/dev/lidar` |
 | [`two_robots.launch.py`](two_robots.launch.py) | Hai robot trong một launch file, dùng ở [Dòng lệnh ROS 2](../02_ros2_cli_from_zero.md) (cần package của repo A) |
-| [`fake_esp32_base.py`](fake_esp32_base.py) | ESP32 giả của repo A: cùng topic, QoS, frame và gói LiDAR UDP, gây được 4 lỗi để tập chẩn đoán (cần ROS 2 Humble) |
+| [`fake_esp32_base.py`](fake_esp32_base.py) | ESP32 giả của repo A: cùng topic, QoS, frame và gói LiDAR UDP, gây được 4 lỗi để tập chẩn đoán. `direct_scan:=true` thì tự phát `/scan` (cần ROS 2 Humble) |
+| `my_robot_ws/src/my_robot` | Package Python của [Tự viết node](../03_write_ros2_nodes.md): [cổng an toàn](my_robot_ws/src/my_robot/my_robot/safety_gate.py), [action đi thẳng](my_robot_ws/src/my_robot/my_robot/drive_distance.py), [test logic](my_robot_ws/src/my_robot/test/test_gate_logic.py), [test node](my_robot_ws/src/my_robot/test/test_nodes.py) (node cần ROS 2 Humble) |
+| `my_robot_ws/src/my_robot_interfaces`, `my_robot_ws/src/my_robot_cpp` | [Kiểu action](my_robot_ws/src/my_robot_interfaces/action/DriveDistance.action) và [bản C++](my_robot_ws/src/my_robot_cpp/src/safety_gate.cpp) của cổng an toàn |
 | [`dds_probe.py`](dds_probe.py) | Đo tỉ lệ mất và độ trễ message giữa hai máy (cần ROS 2 Humble) |
 | [`cyclonedds_wifi.xml`](cyclonedds_wifi.xml), [`fastdds_wifi.xml`](fastdds_wifi.xml) | Cấu hình DDS cho robot trên Wi-Fi |
 | [`test_linux_ros2_tools.py`](test_linux_ros2_tools.py) | Test cho các file trên; phần cần ROS 2 thiếu thì bỏ qua |

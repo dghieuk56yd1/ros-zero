@@ -1,9 +1,9 @@
 # 02. Động học và động lực học
 
-!!! abstract "Bước 8/21 · Tầng 3: Thuật toán tổng quát"
-    - **Cần có trước**: [mục 01.5](01_architecture_dds_tf2.md#geometry), đại số tuyến tính, [Bước 4](01_diff_drive_odometry.md).
+!!! abstract "Bước 9/22 · Tầng 3: Thuật toán tổng quát"
+    - **Cần có trước**: [mục 01.5](01_architecture_dds_tf2.md#geometry), đại số tuyến tính, [Bước 5](01_diff_drive_odometry.md).
     - **Học xong làm được**: tính tay máy với tới đâu, cần mô-men bao nhiêu, và viết phương trình cho mọi loại bánh. Chỉ làm xe thì đọc 02.8 trước.
-    - **Nối sang bước sau**: **Jacobian** học ở đây là công cụ chính của bộ lọc Kalman ở Bước 9.
+    - **Nối sang bước sau**: **Jacobian** học ở đây là công cụ chính của bộ lọc Kalman ở Bước 10.
 
 Từ góc khớp ra vị trí kẹp, từ vị trí kẹp ngược về góc khớp, mô-men cần để giữ hoặc di chuyển tay, và cách mỗi loại đế xe lăn, trượt trên sàn. Tay máy dùng làm ví dụ xuyên suốt là tay 5 khớp của repo C.
 

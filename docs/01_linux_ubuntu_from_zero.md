@@ -1,6 +1,6 @@
 # Linux và Ubuntu từ số 0
 
-!!! abstract "Bước 1/21 · Tầng 1: Công cụ và nền ROS 2"
+!!! abstract "Bước 1/22 · Tầng 1: Công cụ và nền ROS 2"
     - **Cần có trước**: một máy Ubuntu 22.04, không cần biết gì thêm.
     - **Học xong làm được**: tự tìm ra vì sao cổng USB không mở được, hai máy không thấy nhau, node cũ chưa chết.
     - **Nối sang bước sau**: mọi lệnh `ros2` chạy trong terminal này. Nhiều lỗi trông như lỗi ROS 2 thật ra là lỗi Linux.

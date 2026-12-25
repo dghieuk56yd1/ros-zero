@@ -17,20 +17,21 @@ from my_robot.gate_logic import clearance, limit_twist, speed_limit
 PARAMETERS = {
     "half_width": (0.16, 0.0, 1.0, "half width of the corridor to keep clear [m]"),
     "margin": (0.20, 0.0, 2.0, "gap left between the LiDAR and the obstacle [m]"),
-    "reaction": (0.35, 0.0, 2.0, "time from obstacle to brakes [s]"),
+    "reaction": (0.35, 0.0, 2.0, "sweep, gate period and motor lag [s]"),
     "decel": (0.5, 0.05, 5.0, "braking deceleration of the robot [m/s^2]"),
     "timeout": (0.5, 0.05, 5.0, "older commands and scans are not trusted [s]"),
 }
+SLOWED = "slowed by an obstacle"
 
 
 class SafetyGate(Node):
     # --8<-- [start:init]
     def __init__(self):
         super().__init__("safety_gate")
-        self.declare_all_parameters()
         self.cmd, self.cmd_time = Twist(), -math.inf
         self.distance, self.scan_time = 0.0, -math.inf
         self.held, self.state = False, ""
+        self.declare_all_parameters()
 
         latest = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.create_subscription(Twist, "cmd_vel_in", self.on_cmd, latest)
@@ -42,7 +43,8 @@ class SafetyGate(Node):
 
     # --8<-- [start:callbacks]
     def on_cmd(self, msg):
-        self.cmd, self.cmd_time = msg, time.monotonic()     # store and leave
+        if math.isfinite(msg.linear.x) and math.isfinite(msg.angular.z):
+            self.cmd, self.cmd_time = msg, time.monotonic()  # store and leave
 
     def on_scan(self, msg):
         self.distance = clearance(msg.ranges, msg.angle_min, msg.angle_increment,
@@ -58,13 +60,14 @@ class SafetyGate(Node):
         elif now - self.scan_time > self.p["timeout"]:
             state = "no fresh scan"
         else:
-            v_max = speed_limit(self.distance, self.p["margin"], self.p["reaction"], self.p["decel"])
+            delay = self.p["reaction"] + now - self.scan_time   # the older the scan, the slower
+            v_max = speed_limit(self.distance, self.p["margin"], delay, self.p["decel"])
             out.linear.x, out.angular.z = limit_twist(self.cmd.linear.x, self.cmd.angular.z, v_max)
-            state = "driving" if out.linear.x == self.cmd.linear.x else "slowed by an obstacle"
-        self.pub.publish(out)
+            state = "open" if out.linear.x == self.cmd.linear.x else SLOWED
         if state != self.state:                             # one line per change, not 20 per second
             self.get_logger().info(state)
             self.state = state
+        self.pub.publish(out)
     # --8<-- [end:callbacks]
 
     # --8<-- [start:hold]
@@ -77,17 +80,16 @@ class SafetyGate(Node):
     # --8<-- [start:parameters]
     def declare_all_parameters(self):
         self.p = {}
+        self.add_on_set_parameters_callback(self.on_parameters)     # first, so it also checks the YAML
         for name, (default, low, high, text) in PARAMETERS.items():
             limits = [FloatingPointRange(from_value=low, to_value=high)]
-            about = ParameterDescriptor(description=text, floating_point_range=limits)
-            self.p[name] = self.declare_parameter(name, default, about).value
-        self.add_on_set_parameters_callback(self.on_parameters)
+            self.declare_parameter(name, default, ParameterDescriptor(description=text, floating_point_range=limits))
 
     def on_parameters(self, changes):
-        new = {**self.p, **{c.name: c.value for c in changes if c.name in self.p}}
-        if new["decel"] * new["reaction"] > 1.0:            # a rule that needs two values at once
-            return SetParametersResult(successful=False, reason="decel * reaction must stay below 1 m/s")
-        self.p = new
+        new = {c.name: c.value for c in changes if c.name in PARAMETERS}
+        if new and self.state == SLOWED:                    # a smaller margin now would make the robot leap
+            return SetParametersResult(successful=False, reason="not while an obstacle is near")
+        self.p.update(new)
         return SetParametersResult(successful=True)
     # --8<-- [end:parameters]
 

@@ -4,7 +4,7 @@ from geometry_msgs.msg import Twist
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 
-SPEED, SECONDS, RATE = 0.2, 5.0, 10.0                       # [m/s], [s], [Hz]
+SPEED, SECONDS, RATE = 0.2, 5.0, 10.0       # [m/s], [s], [Hz]
 
 
 class Pulse(Node):
@@ -15,12 +15,12 @@ class Pulse(Node):
         self.create_timer(1 / RATE, self.on_timer)
 
     def on_timer(self):
-        msg = Twist()                                       # every field starts at 0.0
+        msg = Twist()                       # every field starts at 0.0
         if self.sent < SECONDS * RATE:
             msg.linear.x = SPEED
         self.pub.publish(msg)
         self.sent += 1
-        if self.sent == SECONDS * RATE + 5:                 # five zeros: one lost message does not matter
+        if self.sent == SECONDS * RATE + 5:  # five zeros: one lost message does not matter
             self.get_logger().info("done")
             raise SystemExit
 

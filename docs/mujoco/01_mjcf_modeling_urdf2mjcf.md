@@ -1,9 +1,9 @@
 # MuJoCo 01. Mô hình MJCF và chuyển đổi URDF
 
-!!! abstract "Bước 13/21 · Tầng 4: Mô phỏng"
+!!! abstract "Bước 14/22 · Tầng 4: Mô phỏng"
     - **Cần có trước**: URDF ([mục 01.7](../book/01_architecture_dds_tf2.md#urdf)), ma trận khối lượng ([mục 02.7](../book/02_kinematics_dynamics.md#dynamics)). Nên xong khóa Udemy về [TF và URDF](../roadmap.md#udemy).
     - **Học xong làm được**: chuyển URDF của repo A và C sang MJCF mà quán tính vẫn đúng.
-    - **Nối sang bước sau**: robot đã đúng **hình**. Bước 14 làm cho nó chạm đất đúng.
+    - **Nối sang bước sau**: robot đã đúng **hình**. Bước 15 làm cho nó chạm đất đúng.
 
 Một mô phỏng sai thường không sai ở bộ giải, mà ở file mô hình: một link nặng 33 g mang quán tính của khối hộp 13 cm, một cái khay bị bọc kín bằng bao lồi, một robot di động quên khớp tự do nên bị hàn chặt vào thế giới. Trang này đi từ con số 0 đến một file MJCF đúng cho ba robot trong `_references/`.
 

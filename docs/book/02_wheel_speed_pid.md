@@ -1,9 +1,9 @@
 # Chương 2. PID tốc độ bánh
 
-!!! abstract "Bước 5/21 · Tầng 2: Chiếc xe đầu tiên"
-    - **Cần có trước**: [Bước 4](01_diff_drive_odometry.md).
+!!! abstract "Bước 6/22 · Tầng 2: Chiếc xe đầu tiên"
+    - **Cần có trước**: [Bước 5](01_diff_drive_odometry.md).
     - **Học xong làm được**: đo động cơ, chọn $K_p$, $K_i$ có lý do, thêm feedforward, sửa lỗi windup.
-    - **Nối sang bước sau**: xe chạy đúng lệnh nhưng vẫn mù. Bước 6 cho xe nhìn.
+    - **Nối sang bước sau**: xe chạy đúng lệnh nhưng vẫn mù. Bước 7 cho xe nhìn.
     - **Đọc lần đầu**: ở mỗi mục, đọc *Tại sao cần*, *Hình dung*, *Ví dụ tính số* và *Tự kiểm tra* trước. Phần dẫn xuất và phân tích để lượt hai.
 
 Chương 1 cho tốc độ cần đặt cho từng bánh. Chương này biến tốc độ đó thành duty PWM: nhận dạng động cơ, đo tốc độ từ encoder, thiết kế PI/PID, rồi ghép feedforward và chống windup. Code gốc để đối chiếu là vòng điều khiển 50 Hz của repo A.

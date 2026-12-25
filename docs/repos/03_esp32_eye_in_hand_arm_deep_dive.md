@@ -1,9 +1,9 @@
 # Repo 3. Tay máy có camera ở cổ tay (`esp32-eye-in-hand-arm-ros2-humble`)
 
-!!! abstract "Bước 19/21 · Tầng 5: Ba robot thật"
-    - **Cần có trước**: động học tay máy ([Bước 8](../book/02_kinematics_dynamics.md)), camera và IBVS ([Bước 12](../book/06_perception_microros.md)).
+!!! abstract "Bước 20/22 · Tầng 5: Ba robot thật"
+    - **Cần có trước**: động học tay máy ([Bước 9](../book/02_kinematics_dynamics.md)), camera và IBVS ([Bước 13](../book/06_perception_microros.md)).
     - **Học xong làm được**: đi theo một điểm ảnh từ camera tới góc servo và tính sai số từng khâu.
-    - **Nối sang bước sau**: đã biết điểm yếu của cả ba robot. Tầng 6 lấy chiếc xe ở Bước 17 ra nâng cấp.
+    - **Nối sang bước sau**: đã biết điểm yếu của cả ba robot. Tầng 6 lấy chiếc xe ở Bước 18 ra nâng cấp.
 
 Tay 5 trục servo hobby, camera USB gắn ở cổ tay, YOLO tìm vật, IBVS kéo vật về đúng pixel rồi hạ xuống gắp. Robot thật đã gắp được chai nằm (nhật ký của tác giả), dù file URDF đặt camera lệch cỡ 3 cm và tiêu cự trong repo sai 21 %. Trang này giải thích **vì sao nó vẫn chạy**, chỗ nào sai số tự triệt tiêu, và chỗ nào không.
 

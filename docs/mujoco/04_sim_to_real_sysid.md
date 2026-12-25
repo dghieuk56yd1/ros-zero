@@ -1,7 +1,7 @@
 # MuJoCo 04. Từ mô phỏng ra robot thật
 
-!!! abstract "Bước 16/21 · Tầng 4: Mô phỏng"
-    - **Cần có trước**: nhận dạng động cơ ([mục 2.2](../book/02_wheel_speed_pid.md#identify)), [Bước 15](03_python_cpp_ros2_bridge.md).
+!!! abstract "Bước 17/22 · Tầng 4: Mô phỏng"
+    - **Cần có trước**: nhận dạng động cơ ([mục 2.2](../book/02_wheel_speed_pid.md#identify)), [Bước 16](03_python_cpp_ros2_bridge.md).
     - **Học xong làm được**: đo ma sát, độ trễ, nhiễu của robot rồi đưa vào mô phỏng.
     - **Nối sang bước sau**: bạn có đủ lý thuyết và chỗ thử. Tầng 5 dùng cả hai để mổ xẻ ba robot thật.
 

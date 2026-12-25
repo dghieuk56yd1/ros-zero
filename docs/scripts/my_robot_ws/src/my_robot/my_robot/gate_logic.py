@@ -7,16 +7,17 @@ def clearance(ranges, angle_min, angle_increment, range_min, range_max, half_wid
     """Forward distance x [m] to the nearest return inside the corridor |y| <= half_width.
 
     REP 117: +inf is "nothing there", nan is "failed", -inf is "too close to measure".
-    Anything shorter than range_min counts as an obstacle at range_min: when unsure, stop.
+    Anything shorter than range_min in the front half counts as contact, 0 m: when unsure, stop.
     """
     nearest = math.inf
     for i, r in enumerate(ranges):
-        if math.isnan(r) or r > range_max:
-            continue
-        r = max(r, range_min)
         angle = angle_min + i * angle_increment
+        if math.isnan(r) or r > range_max or math.cos(angle) <= 0:
+            continue
+        if r < range_min:
+            return 0.0
         x, y = r * math.cos(angle), r * math.sin(angle)
-        if x > 0 and abs(y) <= half_width:
+        if abs(y) <= half_width:
             nearest = min(nearest, x)
     return nearest
 # --8<-- [end:clearance]
