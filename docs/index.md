@@ -1,15 +1,19 @@
 # ROS 2 Algorithm Masterbook
 
-Giáo trình thuật toán robotics và điều khiển trên **ROS 2 Humble (Ubuntu 22.04 LTS)**. Mỗi thuật toán lớn đi từ bài toán, dẫn xuất toán, pseudocode, code chạy được đến phân tích và ví dụ tính số.
+Sách tự học thuật toán robotics và điều khiển trên **ROS 2 Humble (Ubuntu 22.04 LTS)**, đi từ số 0. Sách có 21 bước, xếp thành sáu tầng, tầng dưới tạo ra thứ mà tầng trên dùng.
 
-!!! info "Trạng thái"
-    Đã xong kiểm kê nguồn, khung sách, các chương 1 đến 4, phần kiến trúc (01), tay máy (02b), bộ lọc ước lượng (03b) và SLAM (04).
+**Mới bắt đầu?** Đọc [Lộ trình 12 tuần](roadmap.md), rồi sang [Bước 1](01_linux_ubuntu_from_zero.md) và cứ bấm nút sang trang kế ở cuối mỗi bài.
 
-| Phần | Nội dung | Trạng thái |
+| Tầng | Câu hỏi được trả lời | Các bước |
 |---|---|---|
-| [Kiểm kê](00_audit_inventory.md) | Hiện trạng thật của 3 repo và website tham chiếu | Xong, đã xác nhận |
-| [Giáo trình](book/index.md) | Các chương lý thuyết và thuật toán | Có 01, 02b, 03b, 04 (SLAM) và chương 1 đến 4 |
-| [MuJoCo](mujoco/index.md) | Mô phỏng và mô hình MJCF | Chưa viết |
-| [Phân tích repo](repos/index.md) | Phân tích sâu từng repo | Có phụ lục tham số YAML |
-| [Nghiên cứu AMR](amr_research/index.md) | Chủ đề chuyên sâu về AMR | Chưa viết |
-| [Scripts](scripts/index.md) | Code chạy được và công cụ kiểm tra | Có code của các chương đã viết và công cụ kiểm tra |
+| **1. Công cụ và nền ROS 2** | Các chương trình của robot nói chuyện với nhau thế nào? | [1. Linux](01_linux_ubuntu_from_zero.md) · [2. Dòng lệnh ROS 2](02_ros2_cli_from_zero.md) · [3. Kiến trúc, DDS, TF2](book/01_architecture_dds_tf2.md) |
+| **2. Chiếc xe đầu tiên** | Một chiếc xe thật đi từ bánh xe tới bản đồ ra sao? | [4. Odometry](book/01_diff_drive_odometry.md) · [5. PID](book/02_wheel_speed_pid.md) · [6. LiDAR](book/03_lidar_deskew.md) · [7. AMCL](book/04_amcl.md) |
+| **3. Thuật toán tổng quát** | Dạng tổng quát của những ý đó là gì? | [8. Động học](book/02_kinematics_dynamics.md) · [9. Ước lượng](book/03_estimation_localization.md) · [10. SLAM](book/04_slam_mapping.md) · [11. Lập kế hoạch, điều khiển](book/05_planning_control.md) · [12. Thị giác, micro-ROS](book/06_perception_microros.md) |
+| **4. Mô phỏng** | Thử ở đâu khi chưa có robot? | [13. MJCF](mujoco/01_mjcf_modeling_urdf2mjcf.md) · [14. Tiếp xúc](mujoco/02_physics_contacts_solvers.md) · [15. Cầu nối ROS 2](mujoco/03_python_cpp_ros2_bridge.md) · [16. Ra robot thật](mujoco/04_sim_to_real_sysid.md) |
+| **5. Ba robot thật** | Ba repo thật đang sai ở đâu? | [17. Xe AMR](repos/01_esp32_4wd_amr_deep_dive.md) · [18. Đội AGV](repos/02_sorting_robot_sim_deep_dive.md) · [19. Tay máy](repos/03_esp32_eye_in_hand_arm_deep_dive.md) |
+| **6. Nâng cấp và nghiên cứu** | Sửa cái gì thì được bao nhiêu? | [20. Nâng cấp 4WD](amr_research/01_algorithm_upgrades.md) · [21. Bánh Mecanum](amr_research/02_mecanum_wheel_branch.md) |
+
+**Tra cứu**: [bản kiểm kê nguồn](00_audit_inventory.md), [tham số YAML của ba repo](repos/yaml_parameters.md), [code chạy kèm sách](scripts/index.md).
+
+!!! warning "Chưa có phép đo nào trên robot thật"
+    Mọi con số lấy từ mô phỏng hoặc từ code gốc của ba repo chạy lại trên máy tính. Mục "Mức kiểm chứng" ở đầu mỗi trang ghi rõ phần nào đã chạy, phần nào chỉ đọc code, phần nào là giả định.

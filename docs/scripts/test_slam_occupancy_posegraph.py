@@ -12,7 +12,7 @@ import ch03_lidar as c3  # noqa: E402
 import ch04_amcl as c4  # noqa: E402
 import slam_occupancy_posegraph as s  # noqa: E402
 from estimation_ekf2d import numeric_jacobian  # noqa: E402
-from se3_quaternion_slerp import exp_se3, inv_se3, log_se3  # noqa: E402
+from se3_quaternion_slerp import exp_se3, inv_se3, log_se3, log_so3  # noqa: E402
 
 I6 = np.eye(6)
 
@@ -218,3 +218,83 @@ def test_small_slam():
     walls = c4.grid_map()
     before, after = (s.map_scores(s.build_map(p, scans), walls)[1] for p in (poses, out))
     assert before < 0.5 and after > 0.8
+
+
+# ------------------------------------------------------------------ additions: marginals, agreement of loops, IMU
+def test_marginalizing_keeps_the_remaining_estimate():
+    rng = np.random.default_rng(11)
+    A = rng.normal(size=(9, 9))
+    H, b, keep = A @ A.T + np.eye(9), rng.normal(size=9), np.array([1, 4, 5, 8])
+    Hm, bm = s.marginalize(H, b, keep)
+    assert np.linalg.solve(Hm, bm) == pytest.approx(np.linalg.solve(H, b)[keep])
+    assert np.linalg.inv(Hm) == pytest.approx(np.linalg.inv(H)[np.ix_(keep, keep)])
+
+
+def test_loop_uncertainty_is_a_bridge():
+    n, sigma, loop = 20, 0.1, 0.05
+    H = np.zeros((n + 1, n + 1))
+    for i in range(n):
+        H[np.ix_([i, i + 1], [i, i + 1])] += np.array([[1, -1], [-1, 1]]) / sigma**2
+    H[n, n] += 1 / loop**2
+    exact = np.sqrt(np.diag(np.linalg.inv(H[1:, 1:])))
+    assert s.chain_sigma([sigma] * n, loop) == pytest.approx(exact)
+    assert abs(int(np.argmax(exact)) + 1 - n / 2) <= 1
+
+
+def test_gauge_freedom_has_six_dimensions():
+    """Free every node: H of a connected graph loses exactly 6 directions, one per rigid motion."""
+    rng = np.random.default_rng(12)
+    T = [s.exp_se3(rng.normal(0, 0.5, 6)) for _ in range(5)]
+    H = np.zeros((30, 30))
+    for i, j in ((0, 1), (1, 2), (2, 3), (3, 4), (0, 4)):
+        _, Ji, Jj = s.edge_error(T[i], T[j], s.inv_se3(T[i]) @ T[j] @ s.exp_se3(rng.normal(0, 0.1, 6)))
+        J = np.zeros((6, 30))
+        J[:, 6 * i:6 * i + 6], J[:, 6 * j:6 * j + 6] = Ji, Jj
+        H += J.T @ J
+    lam = np.linalg.eigvalsh(H)
+    assert np.sum(lam < 1e-9) == 6 and lam[6] > 1e-3
+
+
+def test_covariance_of_composed_and_reversed_transforms():
+    rng = np.random.default_rng(13)
+    A, B = (s.exp_se3(rng.normal(0, 1, 6)) for _ in range(2))
+    Sa, Sb = (np.diag(rng.uniform(0.5, 1, 6)) * 1e-4 for _ in range(2))
+    (C, Sc), (D, Sd) = s.chain((A, Sa), (B, Sb)), s.reverse((A, Sa))
+    ea, eb = rng.multivariate_normal(np.zeros(6), Sa, 20000), rng.multivariate_normal(np.zeros(6), Sb, 20000)
+    c = np.array([s.log_se3(s.inv_se3(C) @ A @ s.exp_se3(x) @ B @ s.exp_se3(y)) for x, y in zip(ea[:4000], eb)])
+    d = np.array([s.log_se3(s.inv_se3(D) @ s.inv_se3(A @ s.exp_se3(x))) for x in ea[:4000]])
+    assert np.cov(c.T) == pytest.approx(Sc, abs=3e-5) and np.cov(d.T) == pytest.approx(Sd, abs=3e-5)
+
+
+def test_consistent_set_drops_the_false_loops():
+    r = s.false_set_run((0, 0.05, 4, 2))
+    assert r[5:] == [4, 0] and r[3] < 0.2 * r[0]
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_imu_jacobian(seed):
+    rng = np.random.default_rng(seed)
+    x = (s.exp_so3(rng.normal(size=3)), *rng.normal(size=(2, 3)), *rng.normal(0, 0.05, (2, 3)), np.array([0, 0, -9.81]))
+    gyro, acc, dt, h = rng.normal(size=3), rng.normal(0, 5, 3), 0.01, 1e-5
+    y, F = s.imu_step(x, gyro, acc, dt)
+
+    def moved(d):
+        R, *rest = x
+        return s.imu_step((R @ s.exp_so3(d[:3]), *(r + d[3 * k + 3:3 * k + 6] for k, r in enumerate(rest))), gyro, acc, dt)[0]
+
+    for k in range(18):
+        d = np.zeros(18)
+        d[k] = h
+        up, down = moved(d), moved(-d)
+        col = np.concatenate([log_so3(down[0].T @ up[0])] + [a - b for a, b in zip(up[1:], down[1:])]) / (2 * h)
+        assert F[:, k] == pytest.approx(col, abs=1e-6)
+
+
+def test_tight_update_leaves_the_free_direction_to_the_prior():
+    rng = np.random.default_rng(14)
+    p, n, d = s.lidar_planes(np.eye(4), 600, rng, 0.02)
+    side = np.abs(n[:, 0]) < 0.5
+    T, P, _ = s.iterated_ekf(s.exp_se3(np.array([0.05, 0.05, 0.05, 0, 0, 0])), np.diag([0.05**2] * 3 + [0.03**2] * 3),
+                             p[side], n[side], d[side], 0.02)
+    assert T[0, 3] == pytest.approx(0.05, abs=2e-3) and np.sqrt(P[0, 0]) == pytest.approx(0.05, rel=0.02)
+    assert np.abs(T[1:3, 3]).max() < 5e-3

@@ -1,9 +1,14 @@
-# 02b. Động học và động lực học tay máy
+# 02. Động học và động lực học
 
-Từ góc khớp ra vị trí kẹp, từ vị trí kẹp ngược về góc khớp, và mô-men cần để giữ hoặc di chuyển tay. Tay máy dùng làm ví dụ xuyên suốt là tay 5 khớp của repo C.
+!!! abstract "Bước 8/21 · Tầng 3: Thuật toán tổng quát"
+    - **Cần có trước**: [mục 01.5](01_architecture_dds_tf2.md#geometry), đại số tuyến tính, [Bước 4](01_diff_drive_odometry.md).
+    - **Học xong làm được**: tính tay máy với tới đâu, cần mô-men bao nhiêu, và viết phương trình cho mọi loại bánh. Chỉ làm xe thì đọc 02.8 trước.
+    - **Nối sang bước sau**: **Jacobian** học ở đây là công cụ chính của bộ lọc Kalman ở Bước 9.
+
+Từ góc khớp ra vị trí kẹp, từ vị trí kẹp ngược về góc khớp, mô-men cần để giữ hoặc di chuyển tay, và cách mỗi loại đế xe lăn, trượt trên sàn. Tay máy dùng làm ví dụ xuyên suốt là tay 5 khớp của repo C.
 
 !!! info "Mức kiểm chứng"
-    - **Đã chạy**: [`manipulator_dls_ik.py`](../scripts/manipulator_dls_ik.py) (khoảng 25 s) và 17 test trong [`test_manipulator_dls_ik.py`](../scripts/test_manipulator_dls_ik.py). Test đối chiếu động học với module gốc của repo C, đối chiếu mô-men và Jacobian với MuJoCo.
+    - **Đã chạy**: [`manipulator_dls_ik.py`](../scripts/manipulator_dls_ik.py) (khoảng 25 s) và 22 test trong [`test_manipulator_dls_ik.py`](../scripts/test_manipulator_dls_ik.py). Test đối chiếu động học với module gốc của repo C, đối chiếu mô-men, Jacobian và độ trượt của xe bốn bánh với MuJoCo.
     - **Chỉ đọc code**: node IBVS, planner, cấu hình MoveIt của repo C.
     - **Chưa chạy**: MoveIt, MoveIt Servo, tay máy thật. Khối lượng lấy từ URDF của repo C, quán tính trong URDF đó là số tạm $10^{-4}$ (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:97`).
 
@@ -19,18 +24,18 @@ python3 -m pytest -q docs/scripts/test_manipulator_dls_ik.py
 |---|---|---|
 | [Mục 01.5](01_architecture_dds_tf2.md#geometry) | $SO(3)$, $SE(3)$, Rodrigues, $\exp$, $\log$, quaternion | Mọi công thức động học thuận |
 | [Mục 01.7](01_architecture_dds_tf2.md#urdf) | URDF thành TF | Nguồn của các frame khớp |
-| [Động học vi sai, mục 1.2](01_diff_drive_odometry.md#12-ong-hoc-vi-sai-va-gioi-han-toc-o-banh) | Xe hai bánh vi sai, giảm tốc mà giữ độ cong | Là trường hợp $\chi=1$ của xe skid-steer; cùng ý tưởng giảm tốc ở mục 02b.5 |
+| [Động học vi sai, mục 1.2](01_diff_drive_odometry.md#12-ong-hoc-vi-sai-va-gioi-han-toc-o-banh) | Xe hai bánh vi sai, giảm tốc mà giữ độ cong | Là trường hợp riêng của phương trình bánh tổng quát ở mục 02.8 và là $\chi=1$ của xe skid-steer; cùng ý tưởng giảm tốc ở mục 02.5 |
 | [Động học vi sai, mục 1.5](01_diff_drive_odometry.md#calibration) | Đo $r$ và $L$ | $L$ đo được chính là $\chi L$ |
 
 **Ký hiệu chung.** $n$ là số khớp, $\mathbf q\in\mathbb R^n$ góc khớp (rad), $\dot{\mathbf q}$ (rad/s), $\boldsymbol\tau$ mô-men khớp (N·m). Mọi vector viết trong `base_link` trừ khi ghi khác. Twist xếp theo thứ tự $(\mathbf v,\boldsymbol\omega)$ như `geometry_msgs/Twist`.
 
-## 02b.1. Động học thuận: DH và PoE {#fk}
+## 02.1. Động học thuận: DH và PoE {#fk}
 
-### 02b.1.1. Tại sao cần
+### 02.1.1. Tại sao cần
 
 Encoder hoặc servo chỉ cho góc khớp. Muốn biết kẹp đang ở đâu, có chạm bàn không, camera nhìn hướng nào, phải đổi góc khớp ra tư thế của kẹp. Mọi thuật toán sau trong chương đều gọi hàm này.
 
-### 02b.1.2. Mental model
+### 02.1.2. Hình dung
 
 Gập ngón tay: mỗi khớp xoay **tất cả phần phía sau nó**. DH đi từ gốc ra ngọn, đặt một hệ trục mới tại mỗi khớp. PoE không đặt hệ trục nào ở giữa: chỉ ghi lại trục quay trong không gian lúc tay ở tư thế 0, rồi xoay lần lượt từ ngọn về gốc.
 
@@ -44,7 +49,7 @@ flowchart LR
     U --> T
 ```
 
-### 02b.1.3. Giải phẫu
+### 02.1.3. Giải phẫu
 
 **Tay máy của repo C** (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:21-28,162-185`). Tư thế 0 là tay dựng thẳng đứng.
 
@@ -106,7 +111,7 @@ $$
 
 Kiểm một trục: $\mathbf v_2=-\hat{\mathbf y}\times(0,0,0.0925)=-(0.0925,0,0)$. ✓
 
-### 02b.1.4. Pseudocode và code
+### 02.1.4. Mã giả và code
 
 ```text
 function FK_DH(q):   T <- I;  for i = 1..n: T <- T * RotZ(q_i + off_i) TransZ(d_i) TransX(a_i) RotX(alpha_i)
@@ -133,7 +138,7 @@ function FK_POE(q):  T <- I;  for i = 1..n: T <- T * EXP(S_i * q_i);   return T 
 
 **Độ phức tạp**: $O(n)$ cho cả ba cách. **Chọn cách nào**: có URDF thì dùng thẳng URDF hoặc PoE; DH khi cần viết nghiệm giải tích hoặc đọc tài liệu cũ. DH có hai quy ước (chuẩn và sửa đổi), cùng bảng số cho hai robot khác nhau.
 
-### 02b.1.5. Ví dụ số
+### 02.1.5. Ví dụ số
 
 Tư thế tìm vật của repo C, $\mathbf q=(0,0,1.38,0,1.45)$ (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:43`). Khớp 1 và 4 bằng 0 nên tay nằm trong mặt phẳng $xz$, tính tay được:
 
@@ -143,14 +148,14 @@ Tư thế tìm vật của repo C, $\mathbf q=(0,0,1.38,0,1.45)$ (`_references/e
 
 URDF, PoE và DH cùng cho $(0.1583,\ 0,\ 0.1420)$, hướng kẹp $(0.3066,\ 0,\ -0.9518)$: chúi xuống, lệch 17.9° so với phương thẳng đứng.
 
-### 02b.1.6. Bẫy hay gặp
+### 02.1.6. Bẫy hay gặp
 
 - **Trộn DH chuẩn với DH sửa đổi** (Craig): thứ tự bốn phép nhân khác nhau.
 - **Quên offset** khi tư thế 0 của servo khác tư thế 0 của DH.
 - **Hai trục song song** (khớp 2, 3, 5): đường vuông góc chung không duy nhất, $d_i$ chọn tùy ý. Hai trục **gần** song song thì $d_i$ rất lớn và nhạy với sai số đo. PoE không gặp chuyện này.
 - **PoE với trục đo ở tư thế khác 0**: $\mathcal S_i$ và $\mathbf M$ phải lấy ở cùng một tư thế.
 
-### 02b.1.7. Tự kiểm tra
+### 02.1.7. Tự kiểm tra
 
 <details markdown="1">
 <summary markdown="span">1. Tính vị trí kẹp khi chỉ khớp 2 quay 90°, các khớp khác bằng 0.</summary>
@@ -164,13 +169,13 @@ Tay nằm ngang: $x=0.120+0.130+0.100=0.350$, $z=0.0925$. URDF chỉ cho khớp 
 Ở tư thế 0 tay dựng thẳng, cả hai trục đều là trục $z$ của đế. Đó cũng là một tư thế kỳ dị: hai khớp làm cùng một việc.
 </details>
 
-## 02b.2. Jacobian hình học và giải tích {#jacobian}
+## 02.2. Jacobian hình học và giải tích {#jacobian}
 
-### 02b.2.1. Tại sao cần
+### 02.2.1. Tại sao cần
 
 Động học thuận trả lời "ở đâu". Để điều khiển, cần trả lời "quay khớp này 0.1 rad/s thì kẹp chạy nhanh bao nhiêu, về đâu", và chiều ngược lại. Cùng ma trận đó còn đổi lực ở kẹp thành mô-men ở khớp.
 
-### 02b.2.2. Mental model
+### 02.2.2. Hình dung
 
 Cột $i$ của Jacobian là **vận tốc của kẹp khi chỉ khớp $i$ quay 1 rad/s**. Khớp quay như một cánh tay đòn: kẹp càng xa trục thì chạy càng nhanh, và luôn chạy vuông góc với cánh tay đòn.
 
@@ -185,7 +190,7 @@ flowchart LR
     J --> F["Jᵀ F = mô-men khớp"]
 ```
 
-### 02b.2.3. Giải phẫu
+### 02.2.3. Giải phẫu
 
 **Jacobian hình học.** $\mathbf z_i$, $\mathbf p_i$ là trục và điểm trên trục của khớp $i$ tại $\mathbf q$ hiện tại, $\mathbf p$ là vị trí kẹp. Vật rắn quay quanh trục cho $\mathbf v=\boldsymbol\omega\times(\mathbf p-\mathbf p_i)$. Vận tốc cộng được, nên
 
@@ -224,7 +229,7 @@ function JACOBIAN(q):
 
 **Độ phức tạp**: $O(n)$ sau một lần động học thuận. Sai phân tốn $n$ lần động học thuận, tức $O(n^2)$.
 
-### 02b.2.4. Ví dụ số
+### 02.2.4. Ví dụ số
 
 Vẫn ở $\mathbf q=(0,0,1.38,0,1.45)$, cột 2 (vai):
 
@@ -236,14 +241,14 @@ Nhật ký repo C ghi võng 2° làm kẹp thấp 8 mm (`_references/esp32-eye-i
 
 Lực: kẹp ấn xuống bàn 2 N, bàn đẩy lại. $\mathbf F=(0,0,-2)$ cho $\tau_2=-0.1583\cdot(-2)=0.317$ N·m, hơn một phần ba mô-men của servo vai.
 
-### 02b.2.5. Bẫy hay gặp
+### 02.2.5. Bẫy hay gặp
 
 - **Sai frame.** $\mathbf J$ trong frame đế và trong frame kẹp khác nhau: ${}^{tip}\mathbf J=\operatorname{diag}(\mathbf R^\top,\mathbf R^\top)\,{}^{base}\mathbf J$. Hàm của repo C mặc định `frame="tip"`.
 - **Đưa $\dot{\boldsymbol\Phi}$ vào chỗ của $\boldsymbol\omega$**: chỉ đúng khi góc nhỏ.
 - **Trừ hai bộ góc Euler để lấy sai số hướng.** Dùng $\log(\mathbf R^*\mathbf R^\top)$.
 - **Trộn đơn vị**: hàng m và hàng rad nằm chung một ma trận nên $\|\mathbf J\|$ và số điều kiện phụ thuộc việc dùng m hay mm.
 
-### 02b.2.6. Tự kiểm tra
+### 02.2.6. Tự kiểm tra
 
 <details markdown="1">
 <summary markdown="span">1. Khớp 1 đóng góp vận tốc gì cho kẹp khi kẹp nằm đúng trên trục $z$ của đế?</summary>
@@ -257,13 +262,13 @@ $\mathbf z_1\times(\mathbf p-\mathbf p_1)=\mathbf 0$ vì hai vector song song. K
 Không. $\mathbf J$ có 5 cột nên hạng tối đa là 5. Repo C ghi đúng lý do này khi chọn gửi lệnh theo khớp (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_moveit_config/config/servo.yaml:5-6`).
 </details>
 
-## 02b.3. Điểm kỳ dị, SVD và manipulability {#singularity}
+## 02.3. Điểm kỳ dị, SVD và độ khéo (manipulability) {#singularity}
 
-### 02b.3.1. Tại sao cần
+### 02.3.1. Tại sao cần
 
 Ở vài tư thế, kẹp không thể chạy theo một hướng nào đó dù khớp quay nhanh đến đâu. Ở **gần** các tư thế đó, một chuyển động nhỏ của kẹp đòi khớp quay rất nhanh, servo không theo kịp và tay văng khỏi đường. Cần một con số báo trước.
 
-### 02b.3.2. Mental model
+### 02.3.2. Hình dung
 
 Cho mọi khớp quay với tổng "nỗ lực" bằng 1. Các vận tốc kẹp đạt được tạo thành một **ellipsoid**. Tròn thì hướng nào cũng dễ. Dẹt thì có một hướng khó. Dẹt hẳn thành đĩa là kỳ dị.
 
@@ -274,7 +279,7 @@ flowchart LR
     E -->|"U: xoay"| V["Vận tốc kẹp<br/>bán trục σ_i u_i"]
 ```
 
-### 02b.3.3. Giải phẫu
+### 02.3.3. Giải phẫu
 
 **SVD.** Với $m$ là số chiều của nhiệm vụ, mọi ma trận $\mathbf J\in\mathbb R^{m\times n}$ viết được
 
@@ -304,7 +309,7 @@ $w$ tỉ lệ với thể tích ellipsoid (Yoshikawa). $w=0$ khi và chỉ khi k
 
 MoveIt Servo của repo C giảm tốc và dừng theo ngưỡng 17 và 30 (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_moveit_config/config/servo.yaml:30-31`). Servo tính trên Jacobian riêng của nó, nên không so thẳng với $\kappa$ trong bảng dưới.
 
-### 02b.3.4. Ví dụ số
+### 02.3.4. Ví dụ số
 
 Jacobian vị trí ($m=3$) với các khớp 1, 2, 3, 5; khớp 4 khóa như khi repo C chạy IBVS (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:4`):
 
@@ -320,14 +325,14 @@ Hai loại kỳ dị: **biên tầm với** (duỗi thẳng, không vươn thêm
 
 Kiểm dòng thứ ba bằng tay: gần trục đế, chỉ khớp 1 tạo được vận tốc $y$, với cánh tay đòn $\rho=0.02$ m. Nên $\sigma_{min}=\rho$, và chạy ngang $0.1$ m/s cần $\frac{0.1}{0.02}=5$ rad/s, trong khi URDF chỉ cho 1.5 rad/s.
 
-### 02b.3.5. Bẫy hay gặp
+### 02.3.5. Bẫy hay gặp
 
 - **Chỉ nhìn $w$**: so $w$ của hai robot khác kích thước là vô nghĩa.
 - **Lấy $\kappa$ của Jacobian 6 hàng**: m và rad lẫn nhau. Tách phần vị trí, hoặc chia hàng dài cho một độ dài đặc trưng.
 - **Tay 5 khớp với $\mathbf J$ sáu hàng**: $\det(\mathbf J\mathbf J^\top)=0$ ở **mọi** tư thế. Chỉ xét đúng các chiều của nhiệm vụ.
 - **Tránh kỳ dị bằng cách né một điểm**: vùng xấu là cả lân cận, nơi $\sigma_{min}<\frac{\|\mathbf v\|}{\dot q_{max}}$.
 
-### 02b.3.6. Tự kiểm tra
+### 02.3.6. Tự kiểm tra
 
 <details markdown="1">
 <summary markdown="span">1. Muốn chạy 0.05 m/s theo mọi hướng với khớp tối đa 1.5 rad/s, cần $\sigma_{min}$ bao nhiêu?</summary>
@@ -341,13 +346,13 @@ $\sigma_{min}\ge0.05/1.5=0.033$ m/rad là đủ, vì $\|\dot{\mathbf q}\|\le\|\m
 Theo hướng yếu $\sigma\approx0$, lực ở kẹp gần như không cần mô-men khớp: $\tau=\sigma f$. Khung xương chịu lực thay cơ.
 </details>
 
-## 02b.4. Động học nghịch giải tích {#ik-analytic}
+## 02.4. Động học nghịch giải tích {#ik-analytic}
 
-### 02b.4.1. Tại sao cần
+### 02.4.1. Tại sao cần
 
 Đề bài thật luôn là chiều ngược: chai ở $(0.20,\,0.05,\,0.05)$ m, khớp phải quay bao nhiêu? Nếu tay đủ đơn giản, có công thức cho **mọi** nghiệm, không lặp, không phụ thuộc điểm xuất phát.
 
-### 02b.4.2. Mental model
+### 02.4.2. Hình dung
 
 Xoay đế cho tay hướng về phía vật. Từ đó mọi thứ nằm trong một mặt phẳng. Lùi từ kẹp về cổ tay, rồi vai, khuỷu, cổ tay tạo thành **tam giác biết ba cạnh**. Tam giác có thể gập về hai phía: hai nghiệm.
 
@@ -363,7 +368,7 @@ flowchart LR
     Q5 --> L["Lọc theo giới hạn khớp"]
 ```
 
-### 02b.4.3. Giải phẫu
+### 02.4.3. Giải phẫu
 
 Khóa $q_4=0$. Đặt $\varphi$ là góc giữa hướng kẹp và phương thẳng đứng lên; $\varphi=\pi$ là chúc thẳng xuống. Đích $\mathbf p=(x,y,z)$.
 
@@ -402,7 +407,7 @@ function IK_ANALYTIC(p, phi):
 
 Repo C không dùng công thức này: phần gắp dùng IK số, MoveIt dùng `pick_ik` chỉ theo vị trí (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_moveit_config/config/kinematics.yaml:3,9`). Nghiệm giải tích ở đây là `[Đề xuất mới - chưa có trong repo gốc]`. **Độ phức tạp**: $O(1)$ mỗi nghiệm.
 
-### 02b.4.4. Ví dụ số
+### 02.4.4. Ví dụ số
 
 $\mathbf p=(0.20,\ 0.05,\ 0.05)$ m, $\varphi=160°$:
 
@@ -418,14 +423,14 @@ $\mathbf p=(0.20,\ 0.05,\ 0.05)$ m, $\varphi=160°$:
 
 Thay ngược vào động học thuận: sai số dưới $10^{-16}$ m.
 
-### 02b.4.5. Bẫy hay gặp
+### 02.4.5. Bẫy hay gặp
 
 - **Dùng `atan(y/x)` thay `atan2`**: sai góc phần tư và chia cho 0.
 - **`arccos` nhận 1.0000001** do làm tròn khi đích ở đúng biên: ra NaN. Kiểm tra trước khi gọi.
 - **Chỉ giữ một nghiệm**: tay báo "không với tới" trong khi nghiệm kia dùng được.
 - **Nhảy nghiệm giữa đường đi**: chọn nghiệm gần $\mathbf q$ hiện tại nhất, không chọn lại từ đầu ở mỗi điểm.
 
-### 02b.4.6. Tự kiểm tra
+### 02.4.6. Tự kiểm tra
 
 <details markdown="1">
 <summary markdown="span">1. Với $\varphi=180°$ và $z=0.03$ m, xa nhất là bao nhiêu?</summary>
@@ -436,16 +441,16 @@ $w_z=0.03-0.0925+0.1=0.0375$. Cổ tay cách vai tối đa $0.25$ m: $w_r=\sqrt{
 <details markdown="1">
 <summary markdown="span">2. Điều gì xảy ra với $q_1$ khi đích nằm đúng trên trục đế?</summary>
 
-$x=y=0$: `atan2(0, 0)` không có nghĩa hình học, mọi $q_1$ đều đúng. Đây lại là điểm kỳ dị bên trong của mục 02b.3.
+$x=y=0$: `atan2(0, 0)` không có nghĩa hình học, mọi $q_1$ đều đúng. Đây lại là điểm kỳ dị bên trong của mục 02.3.
 </details>
 
-## 02b.5. Động học nghịch số: từ transpose đến Levenberg-Marquardt {#ik-numeric}
+## 02.5. Động học nghịch số: từ chuyển vị đến Levenberg-Marquardt {#ik-numeric}
 
-### 02b.5.1. Tại sao cần
+### 02.5.1. Tại sao cần
 
 Nhiều tay không có nghiệm giải tích, hoặc nhiệm vụ không phải một tư thế đầy đủ (chỉ vị trí, chỉ giữ vật ở giữa ảnh). IK số chỉ cần $\mathbf J$ và sai số, đổi nhiệm vụ là đổi vài hàng. Cái giá: phải lặp, có thể kẹt, và phải xử lý kỳ dị.
 
-### 02b.5.2. Mental model
+### 02.5.2. Hình dung
 
 Đứng trên đồi trong sương, muốn xuống đáy. **Transpose** đi theo hướng dốc nhất. **Pseudo-inverse** tin bản đồ phẳng quanh chân và nhảy thẳng tới đáy của bản đồ đó. **DLS** cũng nhảy nhưng buộc dây vào thắt lưng: dây $\lambda$ càng ngắn, bước càng nhỏ. **LM** tự nới dây khi nhảy trúng, tự thu lại khi nhảy hụt.
 
@@ -462,7 +467,7 @@ flowchart TB
     K -->|"không: bỏ bước, tăng λ"| J
 ```
 
-### 02b.5.3. Giải phẫu
+### 02.5.3. Giải phẫu
 
 Khai triển bậc nhất: $\mathbf p(\mathbf q+\Delta\mathbf q)\approx\mathbf p(\mathbf q)+\mathbf J\Delta\mathbf q$. Cần $\mathbf J\Delta\mathbf q\approx\mathbf e$, với $\mathbf e=\mathbf p^*-\mathbf p(\mathbf q)$.
 
@@ -504,7 +509,7 @@ Ba vùng: $\sigma\gg\lambda$ thì giống pseudo-inverse; $\sigma=\lambda$ thì 
 
 **Levenberg-Marquardt** là DLS với $\mu=\lambda^2$ tự chỉnh: thử bước, sai số giảm thì nhận bước và giảm $\mu$; sai số tăng thì bỏ bước và tăng $\mu$. Khi $\mu\to0$ thành Gauss-Newton, khi $\mu$ lớn thành transpose.
 
-### 02b.5.4. Pseudocode và code
+### 02.5.4. Mã giả và code
 
 ```text
 function IK(target, q):
@@ -533,7 +538,7 @@ function IK(target, q):
 
 **Repo C** dùng DLS ở hai nơi: `dls_pinv` với `damping: 0.03` cho IBVS (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/kinematics.py:102-105`, `_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:9`), và planner với $\lambda^2=10^{-6}$ kèm giới hạn bước 0.1 rad (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/planner.py:57,64`). $\lambda=10^{-3}$ của planner gần như không giảm chấn; thứ giữ bước nhỏ là phần cắt bước. $\lambda$ của IBVS tính trên Jacobian ảnh nên không so được với các số trong chương này.
 
-### 02b.5.5. Ví dụ số
+### 02.5.5. Ví dụ số
 
 **a) Một bước ở gần kỳ dị.** Kẹp cách trục đế $\rho=20$ mm, cần chạy ngang $0.1$ m/s. Hướng $y$ có $\sigma=0.02$:
 
@@ -574,7 +579,7 @@ Không phương pháp nào đạt 100 % từ một điểm xuất phát. Phần 
 
 Quy tắc chọn $\lambda$ giải thích được: cần $\lambda\ge\frac{0.05}{2\cdot0.3}=0.083$.
 
-### 02b.5.6. Bẫy hay gặp
+### 02.5.6. Bẫy hay gặp
 
 - **Tin DLS giữ được đường đi.** DLS giới hạn tốc độ khớp bằng cách **bỏ bớt chuyển động**. Kẹp phải đi ngang 20 cm trong 2 s, qua điểm cách trục đế 20 mm, khớp tối đa 1.5 rad/s:
 
@@ -588,12 +593,13 @@ Quy tắc chọn $\lambda$ giải thích được: cần $\lambda\ge\frac{0.05}{
     | Pseudo-inverse, **chậm lại dọc đường** | **0.44 mm** | 2.74 s |
 
     Khi buộc phải bám đường, hãy đi chậm lại, đừng tăng damping. Đây là cùng một ý với việc nhân cả hai bánh với một hệ số ở [chương 1](01_diff_drive_odometry.md#12-ong-hoc-vi-sai-va-gioi-han-toc-o-banh). Repo C cũng co cả vector khớp thay vì cắt từng khớp (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs.py:69-71`). DLS vẫn cần như lưới an toàn, cho lúc không biết trước đường.
+
 - **Cắt từng khớp riêng** (`np.clip`) đổi hướng chuyển động của kẹp.
 - **Damping cố định quá lớn**: hội tụ chậm và còn sai số khi bám đường.
 - **Dừng theo $\|\Delta\mathbf q\|$ nhỏ**: ở kỳ dị, DLS cho $\Delta\mathbf q\approx0$ dù chưa tới đích.
 - **Dùng $\mathbf J^\#$ tính bằng nghịch đảo thường** ở tư thế dựng thẳng: ma trận suy biến, ra `inf`.
 
-### 02b.5.7. Tự kiểm tra
+### 02.5.7. Tự kiểm tra
 
 <details markdown="1">
 <summary markdown="span">1. $\|\mathbf v\|=0.15$ m/s, khớp tối đa 1.5 rad/s. Chọn $\lambda$ nhỏ nhất đảm bảo không vượt tốc độ?</summary>
@@ -613,13 +619,13 @@ $\frac{0.01}{0.01+0.0025}=80\,\%$. Damping làm chậm cả những hướng kh�
 LM đo sai số thật sau mỗi bước và tự chỉnh. Đổi lại, nó cần thử bước trước khi nhận, nên hợp với bài toán tính trước; vòng điều khiển thời gian thực không có quyền "thử" trên robot.
 </details>
 
-## 02b.6. CLIK, giới hạn khớp và null space {#clik}
+## 02.6. CLIK, giới hạn khớp và không gian rỗng (null space) {#clik}
 
-### 02b.6.1. Tại sao cần
+### 02.6.1. Tại sao cần
 
 Tích phân $\dot{\mathbf q}=\mathbf J^\#\dot{\mathbf p}_d$ theo từng bước thời gian thì sai số cộng dồn, giống odometry trôi. Ngoài ra tay có thừa khớp thì nên dùng phần thừa để tránh giới hạn khớp, không để nó trôi tự do.
 
-### 02b.6.2. Mental model
+### 02.6.2. Hình dung
 
 CLIK là IK có phản hồi: mỗi chu kỳ đo lại sai số và kéo về. Null space là việc khuỷu tay làm được trong khi bàn tay đứng yên: đặt tay lên bàn rồi nhấc khuỷu lên xuống.
 
@@ -635,7 +641,7 @@ flowchart LR
     F -->|"e = p_d − p"| S
 ```
 
-### 02b.6.3. Giải phẫu
+### 02.6.3. Giải phẫu
 
 **CLIK.** Đặt $\mathbf e=\mathbf p_d-\mathbf p(\mathbf q)$ và chọn $\dot{\mathbf q}=\mathbf J^\#(\dot{\mathbf p}_d+K\mathbf e)$. Khi $\mathbf J$ đủ hạng, $\mathbf J\mathbf J^\#=\mathbf I$ nên
 
@@ -684,7 +690,7 @@ every dt:
 
 **Độ phức tạp**: như DLS, thêm tối đa $n$ lần giải lại khi có khớp kẹt. **Tham số**: $K$, $\Delta t$, $k$.
 
-### 02b.6.4. Ví dụ số
+### 02.6.4. Ví dụ số
 
 **a) Trôi.** Kẹp vẽ 5 vòng tròn bán kính 4 cm trong 25 s, $\Delta t=20$ ms:
 
@@ -707,14 +713,14 @@ Dòng cuối khớp với điều kiện $K\Delta t<2$.
 
 Kẹp xê dịch không quá 0.001 mm.
 
-### 02b.6.5. Bẫy hay gặp
+### 02.6.5. Bẫy hay gặp
 
 - **Tăng $K$ để bám chặt hơn trên robot thật.** Độ trễ servo và serial làm giới hạn ổn định thấp hơn nhiều so với $2/\Delta t$. Repo C dùng `gain: 0.5` (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:8`).
 - **Chiếu null space bằng $\mathbf J^*$ có damping**: kẹp bị kéo lệch.
 - **Tưởng tay 5 khớp luôn thừa khớp.** Nhiệm vụ vị trí ($m=3$) với 4 khớp thừa 1. Thêm yêu cầu góc kẹp $\varphi$ là hết thừa.
 - **Không có vòng phản hồi thật**: CLIK chỉ chống trôi của phép tích phân. Tay bị võng thì $\mathbf p(\mathbf q)$ tính ra vẫn đẹp mà kẹp thật vẫn thấp.
 
-### 02b.6.6. Tự kiểm tra
+### 02.6.6. Tự kiểm tra
 
 <details markdown="1">
 <summary markdown="span">1. Vòng IBVS chạy 30 Hz. $K$ lớn nhất về lý thuyết để không dao động?</summary>
@@ -728,13 +734,13 @@ $K\Delta t\le1$ nên $K\le30\ \text s^{-1}$. Đó là cận lý tưởng, chưa 
 Khi không kỳ dị: không có gì, $n-m=0$. Khuỷu không nhấc được nếu bàn tay phải giữ nguyên cả vị trí lẫn hướng. Đó là lý do tay cobot thường có 7 khớp.
 </details>
 
-## 02b.7. Động lực học: Euler-Lagrange và Newton-Euler đệ quy {#dynamics}
+## 02.7. Động lực học: Euler-Lagrange và Newton-Euler đệ quy {#dynamics}
 
-### 02b.7.1. Tại sao cần
+### 02.7.1. Tại sao cần
 
 Động học không biết khối lượng. Nó không trả lời được vì sao vai võng 2°, servo có nâng nổi chai nước không, hay cần bù mô-men bao nhiêu để tay không giật. Những câu đó cần quan hệ giữa mô-men và gia tốc.
 
-### 02b.7.2. Mental model
+### 02.7.2. Hình dung
 
 $$
 \boxed{\underbrace{\mathbf M(\mathbf q)\ddot{\mathbf q}}_{\text{đẩy cho nhanh lên}}+\underbrace{\mathbf C(\mathbf q,\dot{\mathbf q})\dot{\mathbf q}}_{\text{lực do đang quay}}+\underbrace{\mathbf g(\mathbf q)}_{\text{giữ cho khỏi rơi}}=\boldsymbol\tau}
@@ -758,7 +764,7 @@ flowchart LR
     B1 --> T["τ_i = trục khớp · mô-men"]
 ```
 
-### 02b.7.3. Giải phẫu
+### 02.7.3. Giải phẫu
 
 **Euler-Lagrange tổng quát.** Link $i$ có khối lượng $m_i$ (kg), quán tính quanh trọng tâm $\mathbf I_i$ (kg·m²). Vận tốc trọng tâm và vận tốc góc đều tuyến tính theo $\dot{\mathbf q}$: $\mathbf v_{ci}=\mathbf J_{vi}\dot{\mathbf q}$, $\boldsymbol\omega_i=\mathbf J_{\omega i}\dot{\mathbf q}$. Động năng:
 
@@ -779,7 +785,31 @@ $$
 C_{ij}=\sum_k\frac12\Big(\frac{\partial M_{ij}}{\partial q_k}+\frac{\partial M_{ik}}{\partial q_j}-\frac{\partial M_{jk}}{\partial q_i}\Big)\dot q_k
 $$
 
-Với cách chọn này, $\dot{\mathbf M}-2\mathbf C$ phản đối xứng. Hệ quả: $\frac{d}{dt}(K+P)=\dot{\mathbf q}^\top\boldsymbol\tau$, tức năng lượng chỉ đổi do mô-men đưa vào. Test tích phân tay 2 khớp thả tự do và thấy năng lượng giữ nguyên.
+**Mệnh đề 2.** Với cách chọn này, $\mathbf N=\dot{\mathbf M}-2\mathbf C$ phản đối xứng, và $\frac{d}{dt}(K+P)=\dot{\mathbf q}^\top\boldsymbol\tau$.
+*Chứng minh.* Thay $\dot M_{ij}=\sum_k\frac{\partial M_{ij}}{\partial q_k}\dot q_k$ và công thức Christoffel, hai số hạng $\frac{\partial M_{ij}}{\partial q_k}$ triệt tiêu:
+
+$$
+N_{ij}=\sum_k\Big(\frac{\partial M_{jk}}{\partial q_i}-\frac{\partial M_{ik}}{\partial q_j}\Big)\dot q_k
+$$
+
+Đổi chỗ $i$ và $j$ thì đổi dấu, nên $\mathbf N^\top=-\mathbf N$ và $\dot{\mathbf q}^\top\mathbf N\dot{\mathbf q}=0$. Đạo hàm động năng rồi thay $\mathbf M\ddot{\mathbf q}=\boldsymbol\tau-\mathbf C\dot{\mathbf q}-\mathbf g$:
+
+$$
+\dot K=\dot{\mathbf q}^\top\mathbf M\ddot{\mathbf q}+\tfrac12\dot{\mathbf q}^\top\dot{\mathbf M}\dot{\mathbf q}
+=\dot{\mathbf q}^\top(\boldsymbol\tau-\mathbf g)+\tfrac12\dot{\mathbf q}^\top\mathbf N\dot{\mathbf q}
+=\dot{\mathbf q}^\top\boldsymbol\tau-\dot P
+$$
+
+∎ Năng lượng chỉ đổi do mô-men đưa vào; $\mathbf C$ không sinh công. Tính chất này (*passivity*) là nền của chứng minh ổn định cho PD cộng bù trọng lực và Computed Torque ở [chương 05](05_planning_control.md#control). Test tích phân tay 2 khớp thả tự do và thấy năng lượng giữ nguyên.
+
+**Tuyến tính theo khối lượng.** $\boldsymbol\tau$ phi tuyến theo $\mathbf q$ nhưng **tuyến tính** theo khối lượng, tích khối lượng với trọng tâm, và quán tính, vì cả $K$ lẫn $P$ đều vậy. Gom các ẩn vào $\boldsymbol\pi$:
+
+$$
+\boxed{\boldsymbol\tau=\mathbf Y(\mathbf q,\dot{\mathbf q},\ddot{\mathbf q})\,\boldsymbol\pi},\qquad
+\hat{\boldsymbol\pi}=\arg\min_{\boldsymbol\pi}\sum_t\|\mathbf Y_t\boldsymbol\pi-\boldsymbol\tau_t\|^2
+$$
+
+$\mathbf Y$ gọi là *regressor*, chỉ chứa đại lượng đo được. Đo mô-men dọc một quỹ đạo rồi giải bình phương tối thiểu là ra khối lượng, không cần tháo tay ra cân. Điều kiện: $\sum\mathbf Y_t^\top\mathbf Y_t$ phải khả nghịch, tức quỹ đạo phải **kích thích đủ** mọi tham số.
 
 **Tay 2 bậc tự do trong mặt phẳng đứng.** $q_1$ đo từ phương ngang, $q_2$ là góc của link 2 so với link 1. $l_1$: chiều dài link 1; $c_1,c_2$: khoảng cách từ khớp đến trọng tâm; $I_1,I_2$: quán tính quanh trọng tâm.
 
@@ -814,6 +844,14 @@ $$
 \mathbf g=\begin{bmatrix}(m_1c_1+m_2l_1)g_0\cos q_1+m_2c_2g_0\cos(q_1+q_2)\\ m_2c_2g_0\cos(q_1+q_2)\end{bmatrix}
 $$
 
+*Tham số gộp.* Bảy số $m_1,m_2,c_1,c_2,l_1,I_1,I_2$ chỉ xuất hiện qua năm tổ hợp:
+
+$$
+\boldsymbol\pi=\big(I_1+m_1c_1^2+m_2l_1^2,\ \ I_2+m_2c_2^2,\ \ m_2l_1c_2,\ \ m_1c_1+m_2l_1,\ \ m_2c_2\big)
+$$
+
+Thay vào ba kết quả trên: $M_{11}=\pi_1+\pi_2+2\pi_3\cos q_2$, $M_{12}=\pi_2+\pi_3\cos q_2$, $M_{22}=\pi_2$, $h=\pi_3\sin q_2$, $g_2=\pi_5g_0\cos(q_1+q_2)$. Không phép đo mô-men nào tách riêng được $I_1$ khỏi $m_1c_1^2$, và cũng không cần tách.
+
 **RNEA.** Viết Lagrange cho 5 đến 7 khớp dài hàng trang. Newton-Euler đi thẳng từ định luật Newton cho **từng link**, truyền kết quả sang link kế. Mọi vector của link $i$ viết trong frame của chính nó; $\mathbf R_i$ là hướng của link $i$ trong link cha, $\mathbf o_i$ là gốc khớp trong link cha, $\mathbf a_i$ là trục khớp, $\mathbf c_i$ là trọng tâm.
 
 *Lượt đi* (vận tốc và gia tốc, từ đế ra kẹp), với $\bar{\boldsymbol\omega}=\mathbf R_i^\top\boldsymbol\omega_{i-1}$:
@@ -841,7 +879,7 @@ $$
 
 **Mẹo trọng lực**: đặt gia tốc của đế $\dot{\mathbf v}_0=(0,0,+9.81)$. Đứng trong thang máy tăng tốc lên không phân biệt được với trọng lực, nên mọi link tự nhận đúng phần của mình.
 
-### 02b.7.4. Pseudocode và code
+### 02.7.4. Mã giả và code
 
 ```text
 function RNEA(q, qd, qdd):
@@ -866,11 +904,19 @@ M(q) e_j  = RNEA(q, 0, e_j) with gravity off
     --8<-- "docs/scripts/manipulator_dls_ik.py:planar"
     ```
 
+=== "Regressor tay 2R"
+
+    ```python title="docs/scripts/manipulator_dls_ik.py"
+    --8<-- "docs/scripts/manipulator_dls_ik.py:regressor"
+    ```
+
+**Bài toán thuận** (mô phỏng cần): biết $\boldsymbol\tau$, tìm $\ddot{\mathbf q}=\mathbf M^{-1}(\boldsymbol\tau-\mathbf C\dot{\mathbf q}-\mathbf g)$. Lấy $\mathbf M$ và vế phải từ RNEA rồi giải bằng Cholesky, vì $\mathbf M$ đối xứng xác định dương. Tay trên khoảng 10 khớp thì dùng Articulated Body Algorithm, $O(n)$.
+
 **Độ phức tạp**: RNEA $O(n)$; $\mathbf M$ bằng $n$ lần RNEA là $O(n^2)$; khai triển Lagrange trực tiếp là $O(n^4)$. **Tham số**: khối lượng, trọng tâm, quán tính từng link. Sai khối lượng tải ở kẹp ảnh hưởng nhiều nhất.
 
 RNEA khớp dạng đóng của tay 2R, và khớp `mj_inverse` của MuJoCo trên tay 5 khớp, có và không có tải.
 
-### 02b.7.5. Ví dụ số
+### 02.7.5. Ví dụ số
 
 **a) Tay 2R.** Số giả định cỡ tay repo C: $l_1=0.12$, $c_1=0.06$, $c_2=0.09$ m, $m_1=0.095$, $m_2=0.170$ kg, $I_1=1.2\cdot10^{-4}$, $I_2=5\cdot10^{-4}$ kg·m². Trạng thái $\mathbf q=(30°,45°)$, $\dot{\mathbf q}=(1,-0.5)$ rad/s, $\ddot{\mathbf q}=(2,1)$ rad/s².
 
@@ -892,18 +938,29 @@ Trọng lực chiếm 93 % mô-men khớp 1. Với tay nhỏ chạy chậm, **b�
 | 0.10 kg | 0.731 | 81 % |
 | 0.20 kg | 1.074 | **119 %, không giữ nổi** |
 
-Tải tối đa: $m=\frac{0.9-0.387}{9.81\cdot0.35}=0.149$ kg. Ở tư thế gắp $x=0.22$ m không tải, $|\tau_2|=0.290$ N·m. Mô-men này kéo servo RC lệch khỏi lệnh vì servo chỉ sinh lực khi có sai lệch góc, và đó là gốc của hiện tượng võng ở mục 02b.2.
+Tải tối đa: $m=\frac{0.9-0.387}{9.81\cdot0.35}=0.149$ kg. Ở tư thế gắp $x=0.22$ m không tải, $|\tau_2|=0.290$ N·m. Mô-men này kéo servo RC lệch khỏi lệnh vì servo chỉ sinh lực khi có sai lệch góc, và đó là gốc của hiện tượng võng ở mục 02.2.
 
-### 02b.7.6. Bẫy hay gặp
+**c) Tìm lại khối lượng từ mô-men.** Tay 2R ở câu a, 200 mẫu, mô-men có nhiễu 3 mN·m:
+
+| | $\pi_1$ | $\pi_2$ | $\pi_3$ | $\pi_4$ | $\pi_5$ | Hạng của $\mathbf Y$ |
+|---|---|---|---|---|---|---|
+| Thật | 0.00291 | 0.00188 | 0.00184 | 0.02610 | 0.01530 | |
+| Ước lượng khi tay chuyển động | 0.00292 | 0.00188 | 0.00183 | 0.02607 | 0.01530 | 5 |
+| Ước lượng khi tay đứng yên | 0 | 0 | 0 | 0.02607 | 0.01532 | **2** |
+
+Đo tĩnh chỉ thấy hai tham số trọng lực: đủ để bù trọng lực, không đủ cho Computed Torque.
+
+### 02.7.6. Bẫy hay gặp
 
 - **Quán tính tạm trong URDF.** Quán tính các link chính của repo C đều là $10^{-4}$ kg·m². Đủ cho mô-men tĩnh, không đủ cho mô phỏng chuyển động nhanh.
 - **Quán tính quanh khớp hay quanh trọng tâm?** URDF dùng trọng tâm. Dời trục phải cộng $m\,d^2$.
 - **Bỏ quên quán tính rotor.** Hộp số tỉ số $N$ làm quán tính rotor nhân $N^2$, thường lớn hơn cả $\mathbf M$ của tay nhỏ. Chương này không có số liệu servo nên không tính.
 - **Bỏ quên ma sát.** Phương trình ở trên không có ma sát; servo hobby có ma sát khô đáng kể.
 - **Đặt sai dấu gia tốc đế** trong mẹo trọng lực: mọi $\mathbf g$ đảo dấu, bù trọng lực thành kéo xuống.
+- **Nhận dạng khối lượng bằng một quỹ đạo quá hiền**: $\mathbf Y$ gần thiếu hạng, vài tham số ra số vô lý (thậm chí khối lượng âm) mà sai số khớp vẫn nhỏ. Kiểm tra giá trị kỳ dị của $\mathbf Y$ trước.
 - **`effort` trong URDF là mô-men giữ**, không phải mô-men dùng lâu dài. Chừa ít nhất một nửa.
 
-### 02b.7.7. Tự kiểm tra
+### 02.7.7. Tự kiểm tra
 
 <details markdown="1">
 <summary markdown="span">1. Tay đứng yên có cần $\mathbf M$ và $\mathbf C$ không?</summary>
@@ -923,13 +980,15 @@ $q_2=180°$: $\cos q_2=-1$, tay gập lại. $M_{11}$ thay đổi $4m_2l_1c_2$ g
 $0.05\cdot9.81\cdot0.35=0.172$ N·m. Đúng bằng hiệu hai dòng đầu của bảng.
 </details>
 
-## 02b.8. Đế di động: skid-steer, Ackermann, Mecanum {#bases}
+## 02.8. Đế di động: vi sai, skid-steer, Ackermann, omni, Mecanum {#bases}
 
-### 02b.8.1. Tại sao cần
+### 02.8.1. Tại sao cần
 
-Tay máy thường đặt trên xe. Xe hai bánh vi sai đã có ở [chương 1](01_diff_drive_odometry.md). Mục này chỉ đặt nền cho ba loại đế còn lại; phân tích sâu dành cho phần [Nghiên cứu AMR](../amr_research/index.md). Cả ba là `[Đề xuất mới - chưa có trong repo gốc]`: repo A mang tên "4wd" nhưng thực tế là xe vi sai ba bánh (`_references/esp32-4wd-amr-ros2-humble/README.md:3`), đội xe của repo B cũng là xe vi sai.
+Tay máy thường đặt trên xe. Mỗi loại đế có công thức riêng trong sách vở, nhưng tất cả đều từ **một** phương trình: mặt lốp không trượt theo hướng nó bám. Nắm phương trình đó thì tự viết được động học cho đế bất kỳ, và biết công thức hỏng khi nào: khi bánh **buộc phải** trượt, như xe skid-steer.
 
-### 02b.8.2. Mental model
+Odometry, hiệu chuẩn và giới hạn tốc độ của xe hai bánh vi sai đã có ở [chương 1](01_diff_drive_odometry.md), không viết lại. Phần sâu hơn: trượt và ICR ở [AMR 1](../amr_research/01_algorithm_upgrades.md), Mecanum từ hình học đến Nav2 ở [AMR 2](../amr_research/02_mecanum_wheel_branch.md). Skid-steer, Ackermann, omni và Mecanum trong mục này là `[Đề xuất mới - chưa có trong repo gốc]`: repo A mang tên "4wd" nhưng thực tế là xe vi sai ba bánh (`_references/esp32-4wd-amr-ros2-humble/README.md:3`), đội xe của repo B cũng là xe vi sai.
+
+### 02.8.2. Hình dung
 
 Tại mỗi thời điểm, xe quay quanh một điểm gọi là **tâm quay tức thời** (ICR). Đi thẳng là quay quanh điểm ở vô cực. Mỗi loại đế khác nhau ở chỗ **ICR được phép nằm đâu**.
 
@@ -942,11 +1001,51 @@ flowchart TB
     I --> M["Mecanum<br/>bất kỳ đâu"]
 ```
 
-### 02b.8.3. Giải phẫu
+### 02.8.3. Giải phẫu
 
-$r$: bán kính bánh (m). $L$: khoảng cách hai dãy bánh (m). $\omega_l,\omega_r$: tốc độ góc bánh trái, phải (rad/s). $v,\omega$: vận tốc dài và góc của thân xe.
+Hệ trục gắn vào thân xe: $x$ ra trước, $y$ sang trái. Twist của thân $(v_x,v_y,\omega)$ tính bằng m/s, m/s, rad/s. $r$: bán kính bánh (m), $\omega_i$: tốc độ góc của bánh $i$ (rad/s), dương là lăn tới. $L$: khoảng cách hai dãy bánh trái, phải (m). $B$: khoảng cách trục trước, trục sau (m).
 
-**Skid-steer.** Bốn bánh không lái nên khi xe quay, bánh trước và sau bị kéo lê sang ngang. Ma sát ngang đó cản quay, nên bánh hai bên phải trượt dọc thêm. Mô hình ICR (Mandow, Martínez và cộng sự) gom mọi thứ vào vị trí hai điểm: ICR của dãy bánh trái ở $y_l$, dãy phải ở $y_r$. Mặt lốp dãy trái đứng yên so với đất tại $y_l$, tức $v-\omega y_l=r\omega_l$; tương tự $v-\omega y_r=r\omega_r$. Trừ hai phương trình:
+**Phương trình của một bánh.** Bánh $i$ ở $(x_i,y_i)$, hướng lăn $\mathbf t_i=(\cos\beta_i,\sin\beta_i)$.
+
+1. Thân xe là vật rắn, nên tâm bánh có vận tốc $\mathbf V_i=(v_x-\omega y_i,\ v_y+\omega x_i)$.
+2. Mặt lốp ở chỗ chạm đất chạy lùi so với tâm bánh với tốc độ $r\omega_i$. So với **đất**, nó có vận tốc trượt
+
+    $$
+    \mathbf s_i=\mathbf V_i-r\omega_i\,\mathbf t_i
+    $$
+
+3. Bánh có con lăn chỉ bám dọc **trục con lăn** $\mathbf a_i=(\cos(\beta_i+\gamma_i),\sin(\beta_i+\gamma_i))$; theo hướng vuông góc thì con lăn quay tự do. Điều kiện không trượt là $\mathbf a_i\cdot\mathbf s_i=0$. Vì $\mathbf a_i\cdot\mathbf t_i=\cos\gamma_i$:
+
+$$
+\boxed{\omega_i=\frac{1}{r\cos\gamma_i}\Big[\cos(\beta_i+\gamma_i),\ \ \sin(\beta_i+\gamma_i),\ \ x_i\sin(\beta_i+\gamma_i)-y_i\cos(\beta_i+\gamma_i)\Big]\begin{bmatrix}v_x\\ v_y\\ \omega\end{bmatrix}}
+$$
+
+| Loại bánh | $\gamma_i$ | Điều kiện thêm |
+|---|---|---|
+| Thường | $0$ | Cả hướng ngang cũng bám: $\mathbf n_i\cdot\mathbf V_i=0$, với $\mathbf n_i\perp\mathbf t_i$ |
+| Omni (con lăn 90°) | $0$ | Không |
+| Mecanum | $\pm45°$ | Không |
+
+Mỗi bánh thường lấy đi một hướng chuyển động của thân. Đó là toàn bộ khác biệt giữa các loại đế.
+
+**Vi sai.** Hai bánh thường ở $(0,\pm\frac L2)$, $\beta=0$. Phương trình trên cho $r\omega_i=v_x-\omega y_i$, đúng công thức của [mục 1.2](01_diff_drive_odometry.md#12-ong-hoc-vi-sai-va-gioi-han-toc-o-banh). Điều kiện ngang cho $v_y=0$. Trong hệ tọa độ thế giới, với xe ở $(x,y,\theta)$:
+
+$$
+\dot x\sin\theta-\dot y\cos\theta=0
+$$
+
+**Mệnh đề 3 (nonholonomic).** Ràng buộc trên cấm một **hướng đi**, nhưng không cấm một **vị trí** nào.
+*Chứng minh.* Hai chuyển động được phép là tiến $\mathbf g_1=(\cos\theta,\sin\theta,0)$ và xoay $\mathbf g_2=(0,0,1)$. Giả sử ràng buộc giữ xe trên một mặt $h(x,y,\theta)=\text{const}$. Khi đó $\nabla h$ vuông góc với cả $\mathbf g_1$ và $\mathbf g_2$. Từ $\mathbf g_2$: $\frac{\partial h}{\partial\theta}=0$, nên $h$ không phụ thuộc $\theta$. Từ $\mathbf g_1$: $\cos\theta\,\frac{\partial h}{\partial x}+\sin\theta\,\frac{\partial h}{\partial y}=0$ với **mọi** $\theta$, nên cả hai đạo hàm bằng 0 và $h$ là hằng số. Không có mặt nào như vậy. ∎
+
+Hướng bị cấm lấy lại được bằng cách ghép chuyển động. Tiến $\epsilon$, xoay $\epsilon$, lùi $\epsilon$, xoay $-\epsilon$ đưa xe dạt ngang $-\epsilon\sin\epsilon\approx-\epsilon^2$. Đó chính là *Lie bracket* của $\mathbf g_1$ và $\mathbf g_2$:
+
+$$
+[\mathbf g_1,\mathbf g_2]=\frac{\partial\mathbf g_2}{\partial\mathbf q}\mathbf g_1-\frac{\partial\mathbf g_1}{\partial\mathbf q}\mathbf g_2=(\sin\theta,\ -\cos\theta,\ 0),\qquad \mathbf q=(x,y,\theta)
+$$
+
+Ba vector $\mathbf g_1,\mathbf g_2,[\mathbf g_1,\mathbf g_2]$ độc lập, nên mọi pose đều tới được (định lý Chow). Cái giá là $\epsilon^2$: muốn dạt 1 cm bằng các bước 10 cm. Định lý Brockett còn nói không có luật hồi tiếp trơn, không đổi theo thời gian nào đưa xe về đúng một pose; vì vậy bộ điều khiển ở [chương 05](05_planning_control.md#tracking) bám **đường** chứ không bám một điểm.
+
+**Skid-steer: mô hình ICR.** Bốn bánh thường không lái. Khi xe quay, điều kiện ngang của bánh trước đòi $v_y=-\omega\frac B2$, của bánh sau đòi $v_y=+\omega\frac B2$: mâu thuẫn, nên bánh **phải** trượt. Mô hình ICR (Mandow, Martínez và cộng sự) gom độ trượt vào vị trí hai điểm: ICR của dãy bánh trái ở $y_l$, dãy phải ở $y_r$. Tại đó mặt lốp không trượt dọc: $v_x-\omega y_l=r\omega_l$, $v_x-\omega y_r=r\omega_r$. Trừ hai phương trình:
 
 $$
 \omega=\frac{r(\omega_r-\omega_l)}{y_l-y_r}
@@ -958,65 +1057,177 @@ $$
 \boxed{v=\frac{r(\omega_r+\omega_l)}2,\qquad\omega=\frac{r(\omega_r-\omega_l)}{\chi L},\qquad\chi=\frac{y_l-y_r}{L}\ge1}
 $$
 
-$\chi=1$ là đúng công thức của chương 1. $\chi$ phụ thuộc loại sàn, tải và vị trí trọng tâm, nên phải **đo**, không tính từ kích thước. Quy trình đo $L$ ở [mục 1.5](01_diff_drive_odometry.md#calibration) cho ra ngay $\chi L$.
+$\chi=1$ là đúng công thức của chương 1. Quan hệ với *slip ratio* của bánh khi xoay tại chỗ: $\lambda=\frac{r\omega_r-\omega L/2}{r\omega_r}=1-\frac1\chi$.
 
-**Ackermann.** ICR nằm trên đường kéo dài trục sau, cách giữa xe $R=1/\kappa$ ($\kappa$: độ cong, 1/m). $\ell$ là khoảng cách trục trước và sau, $W$ là khoảng cách hai bánh. Mỗi bánh trước phải vuông góc với đường nối tới ICR:
-
-$$
-\tan\delta=\kappa\,\ell,\qquad
-\tan\delta_{l}=\frac{\ell}{R-W/2},\quad\tan\delta_{r}=\frac{\ell}{R+W/2}\ \Rightarrow\ \cot\delta_r-\cot\delta_l=\frac W\ell
-$$
-
-(viết cho rẽ trái). $\omega=v\kappa$, nên $v=0$ thì $\omega=0$: xe **không quay tại chỗ được**, và planner phải tôn trọng bán kính tối thiểu $R_{min}=\ell/\tan\delta_{max}$.
-
-**Mecanum.** Con lăn nghiêng 45° chỉ trượt tự do theo hướng vuông góc với trục của nó. Vì vậy vận tốc điểm chạm đất **chiếu lên trục con lăn** phải bằng 0. Bánh ở $(x_i,y_i)$, trục con lăn $(1,\gamma_i)/\sqrt2$ với $\gamma_i=\pm1$:
+**$\chi$ từ đâu ra?** Từ cân bằng lực ma sát. Bánh ở $(\pm a,\pm\frac L2)$, $a=\frac B2$, tải mỗi bánh $N$ (N), hệ số ma sát dọc $\mu_x$, ngang $\mu_y$. Ma sát Coulomb ngược chiều trượt và nằm trên elip ma sát:
 
 $$
-(v_x-\omega y_i-r\omega_i)+\gamma_i(v_y+\omega x_i)=0
+\mathbf f_i=-N\,\frac{(\mu_x^2s_{x,i},\ \mu_y^2s_{y,i})}{\sqrt{\mu_x^2s_{x,i}^2+\mu_y^2s_{y,i}^2}}
 $$
 
-Thay bốn bánh ở $(\pm l_x,\pm l_y)$, $\gamma=(-1,+1,+1,-1)$ theo thứ tự trước trái, trước phải, sau trái, sau phải:
+**Mệnh đề 4.** Xe chạy đều (không gia tốc), bốn bánh tải bằng nhau. Với mọi bán kính quay:
+
+$$
+\boxed{\chi=1+\Big(\frac{\mu_y}{\mu_x}\,\frac BL\Big)^2}
+$$
+
+*Chứng minh.* Thử nghiệm $v_y=0$, $v_x=\frac{r(\omega_l+\omega_r)}2$. Bánh trước bên phải trượt $s_y=\omega a$, $s_x=v_x+\omega\frac L2-r\omega_r=\frac{\omega L}2-\frac{r(\omega_r-\omega_l)}2=:-\sigma$.
+
+1. Ba bánh kia trượt $(\pm\sigma,\pm\omega a)$ theo tính đối xứng: cùng độ lớn, nên cùng mẫu số. Tổng lực bằng 0.
+2. Mô-men của bánh này quanh tâm xe là $x\,f_y-y\,f_x=a f_y+\frac L2f_x$. Bốn bánh đóng góp như nhau, nên mỗi bánh phải bằng 0:
+
+    $$
+    a\,\mu_y^2\,\omega a-\frac L2\,\mu_x^2\,\sigma=0\ \Rightarrow\ \sigma=\frac{2a^2\omega}{L}\,\frac{\mu_y^2}{\mu_x^2}
+    $$
+
+3. Thay $\sigma$: $\frac{r(\omega_r-\omega_l)}2=\frac{\omega L}2+\sigma$, chia hai vế cho $\frac{\omega L}2$ ra $\chi=1+\frac{4a^2}{L^2}\frac{\mu_y^2}{\mu_x^2}$, với $2a=B$. ∎
+
+Nghiệm này là duy nhất. Tổng công suất ma sát $D=\sum_iN_i\sqrt{\mu_x^2s_{x,i}^2+\mu_y^2s_{y,i}^2}$ là hàm **lồi** của $(v_x,v_y,\omega)$, và đạo hàm của nó đúng bằng tổng lực và mô-men ma sát đổi dấu. Vậy cân bằng lực đồng nghĩa với $D$ nhỏ nhất: *xe tự chọn chuyển động tốn ít ma sát nhất*. Code dưới đây tìm cực tiểu đó cho tải và vị trí bánh bất kỳ.
+
+Ba điều rút ra:
+
+- Ma sát như nhau mọi hướng thì $\chi$ **không phụ thuộc độ trơn của sàn, khối lượng hay tốc độ**, chỉ phụ thuộc $\frac BL$. Đổi sàn làm $\chi$ đổi vì tỉ số $\frac{\mu_y}{\mu_x}$ đổi (gai lốp, thảm, lốp mềm).
+- **Tải lệch về một trục làm $\chi$ giảm.** Mỗi bánh trước chịu $N_f$, mỗi bánh sau chịu $N_r$ (N), ma sát đều hướng. Trục sau **ngừng trượt hẳn**, $\chi=1$ và ICR nằm đúng trên trục sau, nếu
+
+    $$
+    \frac{N_f}{N_r}\le\frac1{\sqrt{1+4(B/L)^2}}
+    $$
+
+    Lý do: bánh trước chỉ còn trượt ngang, lực $\mu N_f$ mỗi bánh. Trục sau phải chịu lại lực ngang $\mu N_f$ và lực dọc $\frac{2\mu N_fB}{L}$ mỗi bánh; hợp lực không vượt $\mu N_r$ thì bánh sau bám được.
+
+- **Động cơ phải thắng ma sát trượt cả khi xoay chậm.** Lực dọc mỗi bánh khi xoay tại chỗ, ma sát đều hướng: $f_x=\mu N\frac{\sigma}{\sqrt{\sigma^2+\omega^2a^2}}=\frac{\mu N\,(B/L)}{\sqrt\chi}$, không phụ thuộc $\omega$.
+
+Mô hình bỏ qua cản lăn, bề rộng lốp, biến dạng lốp và lực ly tâm. Vì vậy dùng công thức làm **giá trị khởi đầu**, rồi đo. Có gyro thì so tốc độ quay từ encoder (tính với $\chi=1$) là $\omega_e$ và từ gyro là $\omega_g$, trên cùng một đoạn quay:
+
+$$
+\frac1{\hat\chi}=\frac{\sum_t\omega_{e,t}\,\omega_{g,t}}{\sum_t\omega_{e,t}^2},\qquad
+\operatorname{std}\Big(\frac1{\hat\chi}\Big)=\frac{\sigma_g}{\sqrt{\sum_t\omega_{e,t}^2}}
+$$
+
+$\sigma_g$ (rad/s) là nhiễu gyro. Không có gyro thì dùng quy trình đo $L$ ở [mục 1.5](01_diff_drive_odometry.md#calibration): kết quả chính là $\chi L$.
+
+**Ackermann.** ICR nằm trên đường kéo dài trục sau, cách giữa xe $R=1/\kappa$ ($\kappa$: độ cong, 1/m). $W$ là khoảng cách hai bánh trước. Bánh trước là bánh thường quay được hướng $\beta$, nên điều kiện ngang đòi nó vuông góc với đường nối tới ICR:
+
+$$
+\tan\delta=\kappa B,\qquad
+\tan\delta_{l}=\frac{B}{R-W/2},\quad\tan\delta_{r}=\frac{B}{R+W/2}\ \Rightarrow\ \cot\delta_r-\cot\delta_l=\frac WB
+$$
+
+(viết cho rẽ trái). $\delta$ là góc của một bánh trước tưởng tượng ở giữa (*bicycle model*): $\omega=\frac{v\tan\delta}{B}$. Vậy $v=0$ thì $\omega=0$: xe **không quay tại chỗ được**, và planner phải tôn trọng bán kính tối thiểu $R_{min}=B/\tan\delta_{max}$.
+
+**Omni ba bánh.** Bánh $i$ ở góc $\alpha_i=60°,180°,300°$, cách tâm $\ell$ (m), lăn theo phương tiếp tuyến $\mathbf t_i=(-\sin\alpha_i,\cos\alpha_i)$. Phương trình bánh cho $r\omega_i=\mathbf t_i\cdot(v_x,v_y)+\ell\omega$. Ba góc cách đều nên $\sum\mathbf t_i=\mathbf 0$ và $\sum\mathbf t_i\mathbf t_i^\top=\frac32\mathbf I$, do đó nghịch đảo viết được ngay:
+
+$$
+\begin{bmatrix}v_x\\ v_y\end{bmatrix}=\frac23\sum_ir\omega_i\,\mathbf t_i,\qquad\omega=\frac1{3\ell}\sum_ir\omega_i
+$$
+
+Ba bánh, ba bậc tự do: không thừa bánh nào, nên không tự phát hiện được trượt.
+
+**Mecanum.** Bốn bánh ở $(\pm l_x,\pm l_y)$, $\beta=0$, $\gamma=(-45°,+45°,+45°,-45°)$ theo thứ tự trước trái, trước phải, sau trái, sau phải. Đặt $k=l_x+l_y$, phương trình bánh cho:
 
 $$
 \begin{bmatrix}\omega_{fl}\\ \omega_{fr}\\ \omega_{rl}\\ \omega_{rr}\end{bmatrix}
-=\frac1r\begin{bmatrix}1&-1&-(l_x+l_y)\\ 1&1&l_x+l_y\\ 1&1&-(l_x+l_y)\\ 1&-1&l_x+l_y\end{bmatrix}
+=\underbrace{\frac1r\begin{bmatrix}1&-1&-k\\ 1&1&k\\ 1&1&-k\\ 1&-1&k\end{bmatrix}}_{\mathbf A}
 \begin{bmatrix}v_x\\ v_y\\ \omega\end{bmatrix}
 $$
 
-Ma trận hạng 3 với 4 bánh: tổ hợp $(1,1,-1,-1)$ không ứng với chuyển động nào. Bánh sai lệch theo tổ hợp đó thì chỉ gây trượt, và cũng nhờ vậy mà phát hiện được trượt.
+Ba cột vuông góc nhau: $\mathbf A^\top\mathbf A=\frac4{r^2}\operatorname{diag}(1,1,k^2)$. Nghiệm bình phương tối thiểu của odometry vì thế chỉ là chuyển vị nhân hệ số:
 
-```python title="docs/scripts/manipulator_dls_ik.py"
---8<-- "docs/scripts/manipulator_dls_ik.py:bases"
+$$
+\begin{aligned}
+v_x&=\tfrac r4(\omega_{fl}+\omega_{fr}+\omega_{rl}+\omega_{rr})\\
+v_y&=\tfrac r4(-\omega_{fl}+\omega_{fr}+\omega_{rl}-\omega_{rr})\\
+\omega&=\tfrac r{4k}(-\omega_{fl}+\omega_{fr}-\omega_{rl}+\omega_{rr})
+\end{aligned}
+$$
+
+Ma trận hạng 3 với 4 bánh. Tổ hợp $e=\omega_{fl}+\omega_{fr}-\omega_{rl}-\omega_{rr}$ phải bằng 0 với **mọi** chuyển động không trượt, nên $|e|$ lớn là dấu hiệu trượt, đo được mà không cần cảm biến nào thêm. Giới hạn tốc độ: mỗi hàng có $|v_x|+|v_y|+k|\omega|\le r\omega_{max}$. Đi chéo 45° chỉ đạt $\frac{r\omega_{max}}{\sqrt2}$, bằng 71 % tốc độ đi thẳng.
+
+**So sánh.** Độ cơ động $\delta_m$ là số chiều của twist mà thân xe thực hiện được ngay:
+
+| Đế | $\delta_m$ | Quay tại chỗ | Đi ngang | Trượt khi quay | Lỗi odometry chính |
+|---|---|---|---|---|---|
+| Vi sai | 2 | Có | Không | Không, nếu có bánh tự do | $r$, $L$ sai |
+| Skid-steer | 2 | Có, tốn mô-men | Không | **Luôn luôn** | $\chi$ đổi theo sàn và tải |
+| Ackermann | 1, cộng góc lái | Không | Không | Không | Góc lái lệch, khe hở cơ cấu lái |
+| Omni ba bánh | 3 | Có | Có | Ít | Rung do khe giữa các con lăn |
+| Mecanum | 3 | Có | Có | Vừa | Con lăn trượt, một bánh hở sàn |
+
+```text
+function BASE_ODOMETRY(wheel rates, wheel table):
+    A <- one row per wheel from the boxed formula
+    twist <- least squares solution of A twist = rates          # exact inverse if 3 wheels
+    residual <- rates - A twist                                 # not zero: some wheel slips
+    if skid-steer: divide omega by chi
 ```
 
-### 02b.8.4. Ví dụ số
+=== "Các loại đế"
 
-- **Skid-steer**, $r=0.055$, $L=0.40$ m, bánh $\mp3$ rad/s, trong 2 s:
+    ```python title="docs/scripts/manipulator_dls_ik.py"
+    --8<-- "docs/scripts/manipulator_dls_ik.py:bases"
+    ```
 
-    | $\chi$ | $\omega$ (rad/s) | Quay được |
-    |---|---|---|
-    | 1.0 | 0.825 | 94.5° |
-    | 1.5 | 0.550 | 63.0° |
-    | 2.0 | 0.4125 | 47.3° |
+=== "Cân bằng ma sát skid-steer"
 
-    Odometry dùng $\chi=1$ trong khi thật là 1.5 sẽ báo quay 94.5° lúc xe mới quay 63°.
-- **Ackermann**, $\ell=0.30$, $W=0.20$ m, rẽ trái $R=1$ m: $\delta_l=\arctan\frac{0.3}{0.9}=18.4°$, $\delta_r=\arctan\frac{0.3}{1.1}=15.3°$.
-- **Mecanum**, $r=0.05$, $l_x=0.15$, $l_y=0.20$ m, đi ngang sang trái $0.3$ m/s: $\frac{0.3}{0.05}(-1,1,1,-1)=(-6,\ 6,\ 6,\ -6)$ rad/s.
+    ```python title="docs/scripts/manipulator_dls_ik.py"
+    --8<-- "docs/scripts/manipulator_dls_ik.py:skid"
+    ```
 
-### 02b.8.5. Bẫy hay gặp
+**Độ phức tạp**: odometry $O(1)$, chạy được trên mọi MCU. Bộ giải ma sát chỉ dùng lúc thiết kế, không chạy trên xe.
 
-- **Dùng $L$ đo bằng thước cho xe skid-steer**: odometry quay luôn thừa. Đổi sàn cũng phải đo lại.
+### 02.8.4. Ví dụ số
+
+**a) Skid-steer, tính $\chi$ rồi tính tốc độ quay.** Xe có $B=0.30$, $L=0.40$, $r=0.055$ m, nặng 8 kg, bánh quay $\mp3$ rad/s:
+
+1. $\chi=1+\big(\frac{0.30}{0.40}\big)^2=1.5625$.
+2. $\omega=\frac{0.055\cdot6}{1.5625\cdot0.40}=0.528$ rad/s. Trong 2 s quay được 60.5°, odometry dùng $\chi=1$ báo 94.5°.
+3. Tải mỗi bánh $N=\frac{8\cdot9.81}4=19.6$ N. Với $\mu=0.8$: $f_x=\frac{0.8\cdot19.6\cdot0.75}{\sqrt{1.5625}}=9.42$ N, tức mỗi động cơ cần $9.42\cdot0.055=0.518$ N·m **chỉ để xoay tại chỗ**.
+4. Công suất đổ vào ma sát ở 1 rad/s: $4\cdot9.42\cdot\frac{\chi L}2\cdot1=11.8$ W.
+
+**b) So với mô phỏng MuJoCo**, cùng chiếc xe, bánh chạm đất tại một điểm:
+
+| Tải trên trục trước | $\chi$, mô hình ma sát | $\chi$, MuJoCo | Vị trí ICR, mô hình |
+|---|---|---|---|
+| 50 % | 1.563 | 1.581 | giữa xe |
+| 45 % | 1.517 | 1.535 | lùi 42 mm |
+| 40 % | 1.357 | 1.375 | lùi 91 mm |
+| 35 % | **1.000** | 1.073 | lùi 150 mm, đúng trục sau |
+
+Ba dòng đầu lệch khoảng 1.2 %, vì bánh trong mô phỏng lún nhẹ nên bán kính lăn nhỏ hơn $r$. Dòng cuối lệch 7 %: ma sát của MuJoCo cho phép trườn chậm thay vì bám tuyệt đối. Ngưỡng để trục sau bám: $\frac{N_f}{N_r}\le\frac1{\sqrt{1+4\cdot0.5625}}=0.555$, tức tải trước dưới 35.7 %. Muốn vậy phải dời **trọng tâm** ra sau $(0.5-0.357)\cdot0.30=4.3$ cm. Đổi chỗ pin rẻ hơn chỉnh phần mềm.
+
+**c) $\chi$ theo hình dáng xe:**
+
+| $B/L$ | 0.5 | 0.75 | 1.0 | 1.5 |
+|---|---|---|---|---|
+| $\chi$ | 1.25 | 1.56 | 2.00 | 3.25 |
+
+**d) Đo $\chi$ bằng gyro.** Quay tại chỗ 1 s, 100 mẫu, $\omega_e=0.825$ rad/s, nhiễu gyro 0.02 rad/s: $\operatorname{std}(1/\hat\chi)=\frac{0.02}{0.825\sqrt{100}}=0.0024$, tức 0.4 % của $1/\chi=0.64$. Một giây là đủ, miễn đã trừ bias.
+
+**e) Đỗ xe song song bằng xe vi sai**, $\epsilon=0.2$ (tiến 0.2 m, xoay 0.2 rad, lùi 0.2 m, xoay $-0.2$ rad): dạt ngang $-0.2\sin0.2=-0.0397$ m, dạt dọc $0.2(1-\cos0.2)=0.0040$ m, hướng giữ nguyên.
+
+**f) Ackermann**, $B=0.30$, $W=0.20$ m, rẽ trái $R=1$ m: $\delta_l=\arctan\frac{0.3}{0.9}=18.4°$, $\delta_r=\arctan\frac{0.3}{1.1}=15.3°$.
+
+**g) Omni ba bánh**, $r=0.05$, $\ell=0.15$ m, chạy tới $0.3$ m/s. Bánh ở 60°: $\frac{-\sin60°\cdot0.3}{0.05}=-5.20$ rad/s. Bánh ở 180°: 0. Bánh ở 300°: $+5.20$ rad/s. Bánh sau đứng yên và bị kéo ngang trên con lăn.
+
+**h) Mecanum**, $r=0.05$, $l_x=0.15$, $l_y=0.20$ m, đi ngang sang trái $0.3$ m/s: $\frac{0.3}{0.05}(-1,1,1,-1)=(-6,\ 6,\ 6,\ -6)$ rad/s. Kiểm $e=-6+6-6+6=0$. ✓
+
+### 02.8.5. Bẫy hay gặp
+
+- **Dùng $L$ đo bằng thước cho xe skid-steer**: odometry quay luôn thừa $\chi$ lần. Đổi sàn, đổi lốp, đổi chỗ đặt pin cũng phải đo lại.
+- **Chọn động cơ xe skid-steer theo lực leo dốc**: mô-men để **xoay tại chỗ** thường lớn hơn. Tính câu a.3 trước khi mua.
+- **Đo $\chi$ khi chạy cung rộng rồi dùng cho xoay tại chỗ.** Theo mô hình thì như nhau, nhưng thật thì tải dồn sang bên khi chạy nhanh và lốp biến dạng. Đo ở đúng kiểu chuyển động hay dùng.
 - **Hai bánh trước Ackermann cùng một góc**: một bánh luôn trượt, mòn lốp.
-- **Lắp nhầm bánh Mecanum**: đi thẳng vẫn được, đi ngang thì xoay. Với công thức ở trên, trục của bốn con lăn **chạm đất** tạo thành hình thoi, còn các con lăn phía trên nhìn từ trên xuống tạo thành hình chữ X.
-- **Tin odometry bánh Mecanum**: con lăn trượt nhiều hơn bánh thường, nên cần IMU hoặc scan matching.
+- **Lắp nhầm bánh Mecanum**: đi thẳng vẫn được. Nhầm **một** trục thì lệnh đi ngang thành xoay. Nhầm **cả hai** trục thì đi ngang ngược chiều và gần như không xoay được ([AMR 2](../amr_research/02_mecanum_wheel_branch.md#geometry)). Với công thức ở trên, trục của bốn con lăn **chạm đất** tạo thành hình thoi, còn các con lăn phía trên nhìn từ trên xuống tạo thành hình chữ X.
+- **Khung xe Mecanum cứng trên sàn không phẳng**: bốn bánh không cùng chạm đất. Nếu mỗi bánh có PID tốc độ thì bánh hở **vẫn quay đúng lệnh** và $e\approx0$, nên $e$ không báo được lỗi này ([AMR 2](../amr_research/02_mecanum_wheel_branch.md#null)). Cần khung mềm hoặc trục trước lắc được.
+- **Tin odometry bánh Mecanum**: con lăn trượt nhiều hơn bánh thường, nên cần IMU hoặc [scan matching](03_estimation_localization.md#scan-matching).
 - **Dùng planner cho xe vi sai với Ackermann**: planner ra lệnh quay tại chỗ, xe không làm được.
 
-### 02b.8.6. Tự kiểm tra
+### 02.8.6. Tự kiểm tra
 
 <details markdown="1">
-<summary markdown="span">1. Xe skid-steer quay thật 5 vòng, odometry ($L=0.40$ m) báo 7 vòng. $\chi$ bằng bao nhiêu?</summary>
+<summary markdown="span">1. Xe skid-steer quay thật 5 vòng, odometry ($L=0.40$ m) báo 7 vòng. $\chi$ bằng bao nhiêu? Xe vuông có hợp lý không?</summary>
 
-$\chi=7/5=1.4$, tức $\chi L=0.56$ m, theo công thức của mục 1.5.
+$\chi=7/5=1.4$, tức $\chi L=0.56$ m, theo công thức của mục 1.5. Xe có $B=L$ và tải đều phải cho $\chi=2$ nếu ma sát đều hướng. Đo được 1.4 nghĩa là tải lệch về một trục, hoặc $\mu_y\approx0.63\mu_x$.
 </details>
 
 <details markdown="1">
@@ -1025,18 +1236,65 @@ $\chi=7/5=1.4$, tức $\chi L=0.56$ m, theo công thức của mục 1.5.
 Ba bánh còn lại cho ba phương trình với ba ẩn, nên về động học vẫn đủ nếu bánh hỏng quay tự do. Bánh hỏng bị khóa cứng thì thành một ràng buộc và mất một bậc tự do.
 </details>
 
-## 02b.9. Bảng chọn phương pháp IK {#choose}
+<details markdown="1">
+<summary markdown="span">3. Thay hai bánh trước của xe skid-steer bằng bánh omni. $\chi$ thay đổi thế nào?</summary>
+
+Bánh omni không cản trượt ngang, nên bánh sau không còn gì để chống lại: xe thành vi sai với trục sau, $\chi=1$ và ICR ở trục sau. Đổi lại bánh trước không giữ được xe trên dốc nghiêng.
+</details>
+
+<details markdown="1">
+<summary markdown="span">4. Encoder Mecanum báo $(5,5,5,3)$ rad/s. Có trượt không?</summary>
+
+$e=5+5-5-3=2\ne0$: có. Bốn số này không ứng với chuyển động nào của thân. Odometry bình phương tối thiểu chia đều sai lệch cho bốn bánh, mỗi bánh $\pm0.5$ rad/s.
+</details>
+
+<details markdown="1">
+<summary markdown="span">5. Vì sao xe vi sai đi được tới mọi điểm mà vẫn khó đỗ vào khe hẹp?</summary>
+
+Dạt ngang chỉ có bậc $\epsilon^2$. Trong khe chỉ tiến lùi được 5 cm và xoay được 0.05 rad, mỗi lượt dạt $2.5$ mm; dạt 5 cm cần 20 lượt.
+</details>
+
+## 02.9. Bảng chọn thuật toán theo phần cứng {#choose}
+
+**Theo bài toán IK:**
 
 | Tình huống | Phương pháp | Lý do | Cẩn thận |
 |---|---|---|---|
 | Tay phẳng, tay 6 khớp cổ tay cầu | Giải tích | Mọi nghiệm, $O(1)$ | Phải tự lọc giới hạn khớp, tự chọn nghiệm |
-| Một đích, không có công thức | LM, khởi động lại ngẫu nhiên | 100 % số đích trong thí nghiệm 02b.5 | Đích ngoài tầm: LM trả điểm gần nhất, phải kiểm tra sai số |
+| Một đích, không có công thức | LM, khởi động lại ngẫu nhiên | 100 % số đích trong thí nghiệm 02.5 | Đích ngoài tầm: LM trả điểm gần nhất, phải kiểm tra sai số |
 | Vòng điều khiển vận tốc (servo, IBVS) | DLS + giới hạn khớp bằng cách bỏ cột | Bước luôn bị chặn bởi $\frac{\lVert\mathbf v\rVert}{2\lambda}$ | Lệch đường khi gần kỳ dị |
 | Bám đường chính xác | CLIK với pseudo-inverse, **chậm lại dọc đường** | 0.44 mm so với 53 đến 62 mm | Tốn thêm thời gian; vẫn cần DLS làm lưới an toàn |
 | Thừa khớp | Thêm chiếu null space | Xa giới hạn khớp mà kẹp đứng yên | Chiếu bằng $\mathbf J^\#$, không bằng bản có damping |
 | Tay 5 khớp | Chỉ vị trí, thêm góc $\varphi$ nếu còn thừa | Không đạt được tư thế 6 chiều bất kỳ | Đừng đưa đủ 6 hàng vào $\mathbf J$ |
 | Vi điều khiển, không có thư viện ma trận | Transpose | Không nghịch đảo ma trận | Chậm: 32 vòng so với 5 |
 | Có vật cản | Planner (MoveIt), IK chỉ là bước con | IK không biết vật cản | |
+
+**Theo CPU, tần số và RAM.** Số phép nhân đếm tay cho tay 5 khớp: mỗi khớp 18 phép cho Rodrigues, 36 cho ghép hai phép biến đổi, 15 cho một cột $\mathbf J$; RNEA khoảng 153 phép mỗi khớp. Cột ESP32 là **ước lượng, chưa đo**, cùng giả định với [mục 03.10](03_estimation_localization.md#choose): 10 chu kỳ máy mỗi phép nhân `float32`, 240 MHz. Cột Python đo trên Xeon 2.8 GHz với code của chương.
+
+| Thuật toán | Phép nhân | ESP32 (ước lượng) | Python, đo | RAM `float32` | Tần số hợp lý | Nơi chạy |
+|---|---|---|---|---|---|---|
+| Odometry mọi loại đế | dưới 20 | dưới 1 µs | | dưới 100 B | 50-1000 Hz | MCU bất kỳ |
+| IK giải tích | khoảng 20, thêm 6 hàm lượng giác | khoảng 10 µs | 8 µs | dưới 100 B | đến 1 kHz | MCU có FPU |
+| FK và $\mathbf J$ | 345 | 14 µs | 263 µs | 0.4 kB | đến 1 kHz | MCU có FPU, PC |
+| Một bước DLS | 400 | 17 µs | 280 µs | 0.5 kB | 50-500 Hz | MCU có FPU, PC |
+| Transpose, 32 vòng (trung vị) | 12 800 | 0.5 ms | | 0.5 kB | 10-100 Hz | MCU không có thư viện ma trận |
+| LM, 15 vòng (95 %) | 8 700 | 0.4 ms | 1.8 ms cho 3 vòng | 0.6 kB | theo yêu cầu | PC; MCU nếu chấp nhận thời gian không cố định |
+| SVD của $\mathbf J$ ($3\times4$) | khoảng 1000 | 40 µs | 7 µs (LAPACK) | 0.3 kB | giám sát 10 Hz | PC |
+| RNEA | 765 | 32 µs | 1.5 ms | 1 kB | 100-1000 Hz | PC realtime, MCU có FPU |
+| $\mathbf M(\mathbf q)$ và giải bài toán thuận | 3900 | 0.16 ms | 7.1 ms | 1.2 kB | 1 kHz trong mô phỏng | PC |
+
+Thư viện C nhanh hơn numpy hàng trăm lần: `mj_inverse` của MuJoCo tính cùng bài toán RNEA này trong 3.2 µs. Python đủ cho IBVS 30 Hz, không đủ cho Computed Torque từ 500 Hz.
+
+**Theo môi trường:**
+
+| Hoàn cảnh | Chọn | Tránh |
+|---|---|---|
+| Tay nhỏ, servo RC, lệnh góc 50 Hz như repo C | IK trên PC, gửi góc; bù trọng lực tĩnh ($\pi_4,\pi_5$) | Computed Torque: servo RC không nhận lệnh mô-men |
+| Cobot có cảm biến mô-men, 1 kHz | RNEA bằng C++ trên PC realtime, nhận dạng $\boldsymbol\pi$ bằng quỹ đạo kích thích | Quán tính lấy từ CAD chưa kiểm |
+| Trong nhà, sàn phẳng, lối đi rộng | Đế vi sai | Skid-steer: hao pin, hỏng sàn |
+| Khe hẹp, cần đi ngang | Mecanum hoặc omni, thêm IMU | Sàn có rãnh, bụi, dốc |
+| Ngoài trời, sàn gồ ghề | Skid-steer, $B/L$ nhỏ, trọng tâm lệch về một trục, gyro để đo $\chi$ | Tin góc quay từ encoder |
+| Quãng dài, tốc độ cao | Ackermann | Planner cho phép quay tại chỗ |
 
 ## Nguồn
 
@@ -1045,4 +1303,6 @@ Ba bánh còn lại cho ba phương trình với ba ẩn, nên về động họ
 - A. Mandow và cộng sự, "Experimental kinematics for wheeled skid-steer mobile robots", *IROS*, 2007, trang 1222-1227; J. L. Martínez và cộng sự, ["Approximating Kinematics for Tracked Mobile Robots"](https://journals.sagepub.com/doi/abs/10.1177/0278364905058239), *IJRR* 24, 2005, trang 867-878: mô hình ICR. Chỉ đọc phần tóm tắt.
 - K. M. Lynch, F. C. Park, *Modern Robotics*, Cambridge University Press, 2017: PoE, Jacobian, động lực học. Sách đó xếp twist theo $(\boldsymbol\omega,\mathbf v)$.
 - B. Siciliano và cộng sự, *Robotics: Modelling, Planning and Control*, Springer, 2009: DH, CLIK, Lagrange, Newton-Euler.
+- G. Campion, G. Bastin, B. d'Andréa-Novel, "Structural properties and classification of kinematic and dynamic models of wheeled mobile robots", *IEEE T-RA* 12(1), 1996: phân loại đế theo độ cơ động. R. W. Brockett, "Asymptotic Stability and Feedback Stabilization", 1983. Nhắc theo kiến thức chung, chưa đọc lại bản gốc trong phiên này.
+- Mệnh đề 4 về $\chi$ và ngưỡng tải được dẫn xuất trong chương này và kiểm bằng MuJoCo 4.2.0, không trích từ bài báo nào.
 - T. Yoshikawa, "Manipulability of Robotic Mechanisms", *IJRR* 4(2), 1985; Y. Nakamura, H. Hanafusa, "Inverse Kinematic Solutions With Singularity Robustness for Robot Manipulator Control", *ASME JDSMC*, 1986: chỉ số manipulability và damping thích nghi.

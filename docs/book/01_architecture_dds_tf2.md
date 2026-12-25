@@ -1,10 +1,15 @@
 # 01. Kiến trúc ROS 2, DDS và TF2
 
+!!! abstract "Bước 3/21 · Tầng 1: Công cụ và nền ROS 2"
+    - **Cần có trước**: [Bước 2](../02_ros2_cli_from_zero.md). Phần toán cần ma trận và đạo hàm.
+    - **Học xong làm được**: chọn QoS có lý do, tránh callback chờ nhau mãi, đọc cây TF, viết URDF.
+    - **Nối sang bước sau**: TF cho **khung tọa độ**. Bước 4 tính ra con số cho cạnh `odom → base_footprint`. Đọc lần đầu có thể bỏ 01.4 và phần exp/log ở 01.5, quay lại khi tới Bước 8.
+
 Phần nền cho mọi chương sau: message đi qua mạng thế nào, callback được chạy khi nào, và vị trí của mọi vật được biểu diễn, nối và nội suy ra sao.
 
 !!! info "Mức kiểm chứng"
-    - **Đã chạy**: [`se3_quaternion_slerp.py`](../scripts/se3_quaternion_slerp.py) và 24 test trong [`test_architecture_dds_tf2.py`](../scripts/test_architecture_dds_tf2.py). 12 test chạy trên thư viện thật của ROS 2 Humble (`rclpy` 3.3.22, `tf2` 0.25.24, Fast DDS), không phải bản mô phỏng.
-    - **Đã chạy, không kèm code trong sách**: chương trình C++ đo thứ tự callback và số lần cấp phát của `rclcpp`; so `robot_state_publisher` với động học của repo C; ma trận QoS và hành vi lúc chạy trên Cyclone DDS.
+    - **Đã chạy**: [`se3_quaternion_slerp.py`](../scripts/se3_quaternion_slerp.py) và 31 test trong [`test_architecture_dds_tf2.py`](../scripts/test_architecture_dds_tf2.py). 14 test chạy trên thư viện thật của ROS 2 Humble (`rclpy` 3.3.22, `tf2` 0.25.24, Fast DDS), không phải bản mô phỏng.
+    - **Đã chạy, không kèm code trong sách**: chương trình C++ đo thứ tự callback và số lần cấp phát của `rclcpp`; so `robot_state_publisher` với động học của repo C; ma trận QoS và hành vi lúc chạy trên Cyclone DDS; trễ khi mất gói giữa hai container; RAM và CPU của node ở mục 01.8.
     - **Chỉ đọc code**: firmware và node của ba repo.
     - **Chưa chạy**: RViz2, Gazebo, robot thật, kernel realtime.
 
@@ -30,7 +35,7 @@ python3 -m pytest -q docs/scripts/test_architecture_dds_tf2.py
 
 Hai node chạy trên hai máy phải tự tìm thấy nhau, thống nhất kiểu dữ liệu rồi trao đổi message, không có máy chủ trung tâm. Khi `ros2 topic list` không thấy topic của robot, lỗi nằm ở tầng này chứ không ở code của node.
 
-### 01.1.2. Mental model
+### 01.1.2. Hình dung
 
 Mỗi tiến trình ROS 2 giống một người bước vào phòng họp. Người đó đọc to tên mình (**SPDP**), trao danh sách "tôi nói về chủ đề gì, muốn nghe chủ đề gì" cho từng người (**SEDP**), rồi mới nói chuyện (**RTPS user data**).
 
@@ -151,7 +156,7 @@ Message chỉ hợp lệ khi đủ mọi gói. Scan cần 3 gói, ảnh thô c�
 
 `/cmd_vel` cũ 200 ms thì nên bỏ, `/map` phát một lần thì node mở sau vẫn phải nhận được. Một cách truyền không phục vụ được cả hai. QoS cho mỗi topic một hợp đồng riêng. Chọn sai hợp đồng thì hai bên **không nối**, dù tên topic và kiểu đều đúng.
 
-### 01.2.2. Mental model
+### 01.2.2. Hình dung
 
 Publisher **chào** (offered) một mức dịch vụ, subscription **đòi** (requested) một mức. DDS chỉ nối khi mức chào ít nhất bằng mức đòi, xét **từng** chính sách.
 
@@ -215,6 +220,20 @@ $$
 
 Ngược lại, hàng đợi đầy có message già tới $n/f$ giây. Với dữ liệu điều khiển, `depth` lớn là **trễ lớn** chứ không phải an toàn hơn.
 
+**Giá của `RELIABLE`: mất gói biến thành trễ.** Message cắt thành $m$ gói, mỗi gói mất độc lập với xác suất $p$. Mỗi **vòng**, publisher gửi lại những gói còn thiếu. Gọi $K$ là số vòng đến khi đủ:
+
+1. Một gói còn thiếu sau $k$ vòng với xác suất $p^k$ (mất $k$ lần liên tiếp).
+2. Cả $m$ gói đã tới sau $k$ vòng với xác suất $P(K\le k)=(1-p^k)^m$.
+3. Với biến nguyên không âm, $E[K]=\sum_{k\ge0}P(K>k)$, nên
+
+$$
+\boxed{E[K]=\sum_{k=0}^{\infty}\Big[1-(1-p^k)^m\Big]}
+$$
+
+Độ trễ thêm khoảng $(E[K]-1)\,T_{rnd}$. $T_{rnd}$ (s) là thời gian một vòng: chờ HEARTBEAT, trả ACKNACK, gửi lại. Mạng LAN chỉ mất vài ms cho đường đi, nên $T_{rnd}$ do **chu kỳ heartbeat** quyết định, không do mạng. Mặc định của Fast DDS là 3 s, trả lời ACKNACK sau 5 ms (đọc từ `WriterAttributes.h`); message kế tiếp có thể kéo việc gửi lại đến sớm hơn.
+
+`RELIABLE` còn giao **đúng thứ tự**. Thiếu message $n$ thì $n+1,n+2,\dots$ đã tới nơi vẫn phải nằm chờ. Một gói mất làm trễ cả hàng.
+
 **QoS thật trong ba repo:**
 
 | Topic | QoS | Nguồn |
@@ -244,12 +263,27 @@ Wi-Fi yếu làm `rcl_publish` của topic reliable chặn task micro-ROS tối 
 | volatile / transient local | không nối |
 | transient local, lifespan 0.3 s / transient local | không gì, message đã hết hạn |
 
+**Số vòng gửi** của ba message ở mục 01.1.4 với $p=1\,\%$: scan ($m=3$) $1.03$; ảnh nén ($m=34$) $1.29$; ảnh thô ($m=627$) $1+0.998+0.061+0.001=2.06$. Ảnh thô **gần như luôn** phải gửi lại ít nhất một vòng.
+**Đo thật giữa hai container**: `iptables` ở máy nhận bỏ ngẫu nhiên 10 % số datagram UDP, mỗi topic phát 5 Hz trong 40 s. "Trễ" là message tới sau hơn 50 ms:
+
+| Message | RMW | Best effort: mất | Reliable: mất | Reliable: số bị trễ | Trễ trung vị của nhóm đó | Trễ lớn nhất |
+|---|---|---|---|---|---|---|
+| 3 kB | Fast DDS | 10.5 % | 0.5 % | 64/199 | 614 ms | **1812 ms** |
+| 3 kB | Cyclone DDS | 9.0 % | 0 % | 25/201 | 102 ms | 202 ms |
+| 50 kB | Fast DDS | 10.5 % | 0 % | 25/198 | 212 ms | 1011 ms |
+| 50 kB | Cyclone DDS | 34 % | 0 % | 26/200 | 102 ms | 302 ms |
+| 920 kB | Fast DDS | 75 % | 0 % | 7/200 | 214 ms | 215 ms |
+| 920 kB | Cyclone DDS | 100 % | 0 % | 101/198 | 206 ms | 509 ms |
+
+Không bỏ gói thì cả hai kiểu có trung vị khoảng 1 ms với 3 kB. Nếu topic 3 kB là lệnh lái, best effort mất 1/10 số lệnh và lệnh sau tới sau 200 ms; reliable có lúc giao lệnh **cũ 1.8 s**.
+
 ### 01.2.5. Bẫy hay gặp
 
 - **Không nối mà không báo lỗi.** Chỉ có một dòng WARN: `New publisher discovered on topic 'a', offering incompatible QoS. No messages will be received from it. Last incompatible policy: RELIABILITY`. Kiểm tra bằng `ros2 topic info -v <topic>`.
 - **`create_subscription(..., 10)` là reliable.** Dùng nó cho topic best effort như `/joint_states` của repo A thì không bao giờ nhận được gì. `robot_state_publisher` tránh được vì nó subscribe best effort (đã đo).
 - **Chỉ một phía transient local.** Cả hai phía phải đặt thì người đến sau mới nhận được message cũ.
 - **Lifespan tính theo đồng hồ hai máy.** Lệch giờ có thể làm mọi message bị coi là hết hạn.
+- **Đặt reliable cho lệnh lái qua Wi-Fi yếu** vì tưởng an toàn hơn: xem bảng đo ở trên. Dữ liệu mà bản mới thay được bản cũ thì để best effort hoặc `depth` 1.
 - **Tăng `depth` để "khỏi mất lệnh"** cho `/cmd_vel`: robot chạy theo lệnh cũ. Dùng `depth` 1 và watchdog, như repo A dừng xe sau 500 ms (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:38`).
 
 ### 01.2.6. Tự kiểm tra
@@ -272,13 +306,19 @@ Một trong hai phía để durability là volatile. Trong RViz, đặt Durabili
 Nó không phải lời hứa với phía kia. Nó chỉ quy định message nào bị vứt ở hàng đợi, nên không có gì để so.
 </details>
 
+<details markdown="1">
+<summary markdown="span">4. Message 2 gói, mỗi gói mất với xác suất 0.1. Trung bình cần mấy vòng gửi?</summary>
+
+$1+[1-0.9^2]+[1-0.99^2]+[1-0.999^2]+\dots=1+0.19+0.0199+0.002+\dots=1.21$ vòng.
+</details>
+
 ## 01.3. Executor và callback group {#executor}
 
 ### 01.3.1. Tại sao cần
 
 `rclpy.spin(node)` chạy mọi callback trên **một** thread. Một callback chậm làm trễ tất cả callback còn lại, còn callback đứng chờ kết quả của callback khác thì treo cả node. Executor và callback group quyết định cái gì được chạy song song.
 
-### 01.3.2. Mental model
+### 01.3.2. Hình dung
 
 Executor là quầy có $T$ nhân viên (thread). Callback group là phòng: phòng `MutuallyExclusive` chỉ chứa một người một lúc, phòng `Reentrant` chứa bao nhiêu cũng được. Một callback chạy được khi **có nhân viên rảnh** và **phòng còn chỗ**.
 
@@ -313,7 +353,39 @@ $$
 
 Node không khai group thì mọi callback vào chung **một** group `MutuallyExclusive` mặc định. Vì vậy chỉ đổi sang `MultiThreadedExecutor` là chưa đủ.
 
-### 01.3.4. Pseudocode và code
+**Hết thread.** Tách group rồi vẫn deadlock được, nếu nhiều callback cùng chờ một lúc.
+
+**Mệnh đề 2.** Giả sử mọi group đã tách riêng, có tối đa $p$ callback cùng lúc chặn thread để chờ, và các callback được chờ $B_1,\dots,B_p$ không chặn ai. Executor không bao giờ deadlock khi và chỉ khi
+
+$$
+\boxed{T\ge p+1}
+$$
+
+*Chứng minh.* ($\Leftarrow$) Lúc nào cũng có nhiều nhất $p$ thread bị chặn, nên còn ít nhất một thread chạy được. Thread đó lần lượt chạy các $B_k$, mỗi cái xong trong thời gian hữu hạn. Mỗi $B_k$ xong thì giải phóng một callback đang chờ, nên không ai chờ mãi. ($\Rightarrow$) Nếu $T\le p$, có thứ tự chạy mà $T$ callback chờ được khởi động trước mọi $B_k$. Khi đó cả $T$ thread đều bị chặn, không còn ai chạy $B_k$: vòng chờ khép kín. ∎
+
+Hai mệnh đề gộp lại phá đúng điều kiện *circular wait*, một trong bốn điều kiện cần của deadlock (Coffman): tài nguyên độc chiếm, giữ và chờ, không cướp lại được, chờ vòng tròn. Tài nguyên ở đây có hai loại là **thread** và **group**. Gọi service lồng nhau sâu $d$ tầng trong cùng tiến trình thì $p\ge d$.
+
+**Thời gian đáp ứng.** Executor một thread đọc wait set **một lần**, chạy hết những gì đang sẵn sàng, rồi mới đọc lại. Khoảng giữa hai lần đọc gọi là một **cửa sổ**. Message đến giữa cửa sổ không được nhìn thấy cho đến lần đọc sau. Đặt $C_\Sigma=\sum_jC_j$ trên mọi callback của executor, và $j\preceq i$ là các callback đứng trước hoặc bằng $i$ trong thứ tự duyệt.
+
+**Mệnh đề 3.** Message của callback $i$ đến khi trong hàng đợi còn $n_q$ message cũ hơn. Từ lúc đến tới lúc callback xử lý xong nó, tốn không quá
+
+$$
+\boxed{R_i\le(n_q+1)\,C_\Sigma+\sum_{j\preceq i}C_j}
+$$
+
+*Chứng minh.* Mỗi cửa sổ chạy mỗi callback nhiều nhất một lần, nên dài không quá $C_\Sigma$.
+
+1. Message đến khi một cửa sổ đang chạy: phần còn lại không quá $C_\Sigma$. Xấu nhất, $i$ không nằm trong cửa sổ này.
+2. Mỗi cửa sổ tiếp theo lấy **đúng một** message của $i$. Cần $n_q$ cửa sổ để tiêu hết message cũ: không quá $n_qC_\Sigma$.
+3. Cửa sổ cuối chạy các callback đứng trước $i$ rồi chạy $i$: không quá $\sum_{j\preceq i}C_j$. Cộng lại ra cận. ∎
+
+Ba hệ quả dùng được ngay:
+
+- **Thứ tự không cứu được độ trễ.** Đưa callback gấp lên đầu chỉ bớt được ở số hạng cuối; vẫn phải chờ trọn một cửa sổ đang chạy, vì executor không cắt ngang callback. Muốn đáp ứng nhanh phải **tách executor**, để $C_\Sigma$ của nó nhỏ.
+- **Chuỗi callback**: $i$ phát topic cho $i'$ trong cùng executor thì $i'$ sớm nhất nằm ở cửa sổ **sau**. Chuỗi $h$ chặng tốn không quá $h$ lần cận trên.
+- **Ổn định**: hàng đợi không phình khi $\sum_jf_jC_j<1$, với $f_j$ (Hz) là tần số gọi. Vượt 1 thì message mất hoặc timer bỏ nhịp, bất kể `depth`.
+
+### 01.3.4. Mã giả và code
 
 ```text
 loop:
@@ -330,6 +402,12 @@ loop:
 --8<-- "docs/scripts/test_architecture_dds_tf2.py:deadlock"
 ```
 
+Mô hình cửa sổ của mệnh đề 3 viết thành mô phỏng 20 dòng. Test chạy 300 bộ callback ngẫu nhiên: không lần nào vượt cận, và có lần đạt trên 70 % cận, nên cận không quá lỏng:
+
+```python title="docs/scripts/test_architecture_dds_tf2.py"
+--8<-- "docs/scripts/test_architecture_dds_tf2.py:window"
+```
+
 **Độ phức tạp**: mỗi vòng $O(k)$ với $k$ là số entity của executor. **Tham số**: số thread $T$ và cách chia group.
 
 ### 01.3.5. Ví dụ số
@@ -342,6 +420,24 @@ loop:
 | 4 | mặc định | mặc định (cùng group) | **treo hết 1 s** |
 | 4 | group riêng | mặc định | xong sau 2 ms |
 | 4 | `Reentrant` chung | `Reentrant` chung | xong sau 2 ms |
+
+**Bảng hết thread**, đo thật, mọi callback đều có group riêng:
+
+| Số callback chờ cùng lúc $p$ | Thread $T$ | Kết quả |
+|---|---|---|
+| 1 | 2 | xong sau 2 ms |
+| 2 | 2 | **cả hai treo hết 1 s** |
+| 2 | 3 | xong sau 2 ms |
+| 3 | 3 | **cả ba treo hết 1 s** |
+| 3 | 4 | xong sau 3 ms |
+
+**Thời gian đáp ứng.** Executor một thread có timer A 40 ms (chu kỳ 200 ms), timer B 30 ms (chu kỳ 270 ms) và subscription `fast` 1 ms:
+
+1. $C_\Sigma=40+30+1=71$ ms. `fast` đứng sau hai timer nên $\sum_{j\preceq i}C_j=71$ ms.
+2. Hàng đợi trống lúc message đến, $n_q=0$: $R\le71+71=142$ ms.
+3. Tải: $5\cdot0.04+3.7\cdot0.03+18\cdot0.001=0.33<1$, ổn định.
+4. Đo thật 363 message: trung vị 1.6 ms, phân vị 99 % là 65 ms, lớn nhất 70 ms. Trung vị **không** cho biết gì về trường hợp xấu.
+5. Chuyển `fast` sang executor riêng: $C_\Sigma=1$ ms, cận còn 2 ms cộng độ trễ của scheduler.
 
 **Bảng starvation**, đo thật: timer 50 Hz cạnh một callback chặn 200 ms, hai lần mỗi giây.
 
@@ -381,13 +477,25 @@ $10+30+15=55$ ms.
 Node trên ESP32 chỉ có một subscription là `/cmd_vel`; mọi publisher không cần executor. Số handle là kích thước mảng cấp phát sẵn (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:205`).
 </details>
 
-## 01.4. Lifecycle node và bộ nhớ cho realtime {#lifecycle}
+<details markdown="1">
+<summary markdown="span">4. Ba timer cùng gọi service đồng bộ, mỗi client một group riêng, `MultiThreadedExecutor(3)`. An toàn không?</summary>
+
+Không. $p=3$ nên cần $T\ge4$. Với 3 thread, khi cả ba timer cùng chờ thì không còn ai nhận reply. Lỗi chỉ xảy ra khi ba timer trùng nhịp, nên rất khó bắt.
+</details>
+
+<details markdown="1">
+<summary markdown="span">5. Executor một thread có các callback 5, 8 và 20 ms. Cận đáp ứng của callback 5 ms khi nó đứng đầu thứ tự duyệt và hàng đợi trống?</summary>
+
+$C_\Sigma=33$ ms, cộng chính nó 5 ms: 38 ms. Đứng đầu vẫn phải chờ trọn cửa sổ đang chạy.
+</details>
+
+## 01.4. Node có vòng đời (lifecycle) và bộ nhớ cho thời gian thực {#lifecycle}
 
 ### 01.4.1. Tại sao cần
 
 Bật Nav2 khi chưa có bản đồ, hay mở driver tay máy khi chưa cắm USB, đều cần câu trả lời rõ ràng "node này đã sẵn sàng chưa". Lifecycle biến câu hỏi đó thành trạng thái đọc được. Trong vòng điều khiển, một lần cấp phát bộ nhớ chậm đủ làm lỡ chu kỳ, nên bộ nhớ phải xin trước khi vào trạng thái chạy.
 
-### 01.4.2. Mental model
+### 01.4.2. Hình dung
 
 ```mermaid
 stateDiagram-v2
@@ -485,7 +593,7 @@ Chờ khóa có thời gian không giới hạn. Mất một mẫu khoảng các
 
 Camera nhìn thấy chai ở tọa độ của camera, kẹp cần tọa độ của đế. Muốn đổi qua lại phải biểu diễn được hướng, ghép được các phép biến đổi, và nội suy được giữa hai tư thế. Góc Euler dễ đọc nhưng hỏng ở cả hai việc sau.
 
-### 01.5.2. Mental model
+### 01.5.2. Hình dung
 
 - **Ma trận quay** $\mathbf R_{AB}$: ba cột là ba trục của $B$ nhìn từ $A$.
 - **Rotation vector** $\boldsymbol\theta$: một trục và một góc, "xoay tay lái quanh trục này".
@@ -565,7 +673,24 @@ $$
 \mathbf V\mathbf v=\Delta s\Big(\frac{\sin\Delta\theta}{\Delta\theta},\ \frac{1-\cos\Delta\theta}{\Delta\theta},\ 0\Big)
 $$
 
-Đây đúng là công thức cung tròn của [mục 1.3.2](01_diff_drive_odometry.md#132-mo-hinh-toan-va-dan-xuat) với $\theta_k=0$. Log: $\boldsymbol\theta=\log\mathbf R$, $\mathbf v=\mathbf V^{-1}\mathbf p$.
+Đây đúng là công thức cung tròn của [mục 1.3.2](01_diff_drive_odometry.md#132-mo-hinh-toan-va-dan-xuat) với $\theta_k=0$.
+
+**Log trên $SE(3)$**: $\boldsymbol\theta=\log\mathbf R$, $\mathbf v=\mathbf V^{-1}\mathbf p$. Tìm $\mathbf V^{-1}$ dạng $\mathbf I+x\boldsymbol\Omega+c\,\boldsymbol\Omega^2$. Đặt $a=\frac{1-\cos\theta}{\theta^2}$, $b=\frac{\theta-\sin\theta}{\theta^3}$, nhân với $\mathbf V=\mathbf I+a\boldsymbol\Omega+b\boldsymbol\Omega^2$ và dùng $\boldsymbol\Omega^3=-\theta^2\boldsymbol\Omega$, $\boldsymbol\Omega^4=-\theta^2\boldsymbol\Omega^2$. Hệ số của $\boldsymbol\Omega$ và $\boldsymbol\Omega^2$ phải bằng 0. Để ý $1-b\theta^2=\frac{\sin\theta}\theta$:
+
+$$
+\begin{aligned}
+(1-b\theta^2)\,x-a\theta^2\,c&=-a\\
+a\,x+(1-b\theta^2)\,c&=-b
+\end{aligned}
+$$
+
+Định thức là $\frac{\sin^2\theta}{\theta^2}+a^2\theta^2=\frac{2(1-\cos\theta)}{\theta^2}=2a$. Quy tắc Cramer cho $x=-\frac12\big(\frac{\sin\theta}\theta+b\theta^2\big)=-\frac12$, rồi thay vào phương trình thứ hai:
+
+$$
+\boxed{\mathbf V^{-1}=\mathbf I-\tfrac12\boldsymbol\Omega+\frac1{\theta^2}\Big(1-\frac\theta2\cot\frac\theta2\Big)\boldsymbol\Omega^2}
+$$
+
+Khi $\theta\to0$ hệ số cuối tiến về $\frac1{12}$. Khi $\theta\to2\pi$ nó nổ, nên $\log$ chỉ dùng với $\theta\le\pi$.
 
 **Bước 6. Góc Euler và gimbal lock.** URDF và REP 103 dùng roll $\phi$, pitch $\vartheta$, yaw $\psi$ theo thứ tự
 
@@ -624,9 +749,54 @@ $$
 \boxed{q(s)=\frac{\sin(1-s)\Omega}{\sin\Omega}\,q_0+\frac{\sin s\Omega}{\sin\Omega}\,q_1}
 $$
 
-Góc quay thật là $2s\Omega$, tăng đều theo $s$. Nếu $q_0\cdot q_1<0$ thì đổi dấu $q_1$ trước, nếu không sẽ đi vòng đường dài. SLERP trùng với $\mathbf R_0\exp\big(s\log(\mathbf R_0^\top\mathbf R_1)\big)$ (có test).
+Góc quay thật là $2s\Omega$, tăng đều theo $s$. Nếu $q_0\cdot q_1<0$ thì đổi dấu $q_1$ trước, nếu không sẽ đi vòng đường dài. 
 
-### 01.5.4. Pseudocode và code
+*Vì sao đây là đường ngắn nhất.* Viết phép quay tương đối $q_0^*\otimes q_1=(\mathbf u\sin\Omega,\cos\Omega)$: phần vô hướng của nó đúng bằng $q_0\cdot q_1$. Đi theo phép quay đó một phần $s$:
+
+$$
+q_0\otimes(\mathbf u\sin s\Omega,\ \cos s\Omega)
+=\cos s\Omega\;q_0+\frac{\sin s\Omega}{\sin\Omega}\big(q_1-\cos\Omega\;q_0\big)
+$$
+
+Hệ số của $q_0$ là $\frac{\sin\Omega\cos s\Omega-\cos\Omega\sin s\Omega}{\sin\Omega}=\frac{\sin(1-s)\Omega}{\sin\Omega}$: ra đúng công thức SLERP. Vậy SLERP là quay quanh **một trục cố định** $\mathbf u$ với tốc độ góc không đổi, tức $\mathbf R_0\exp\big(s\log(\mathbf R_0^\top\mathbf R_1)\big)$. ∎
+
+**Bước 10. Adjoint: cùng một chuyển động, nhìn từ frame khác.** Twist $\boldsymbol\xi_B$ viết trong $B$, muốn viết trong $A$. Từ chuỗi $\exp$, $\mathbf T\exp(\hat{\boldsymbol\xi})\mathbf T^{-1}=\exp(\mathbf T\hat{\boldsymbol\xi}\mathbf T^{-1})$. Nhân ra, dùng $\mathbf R[\boldsymbol\omega]_\times\mathbf R^\top=[\mathbf R\boldsymbol\omega]_\times$ (tích có hướng không phụ thuộc hệ trục):
+
+$$
+\mathbf T\hat{\boldsymbol\xi}\mathbf T^{-1}=\begin{bmatrix}[\mathbf R\boldsymbol\omega]_\times&\mathbf R\mathbf v-[\mathbf R\boldsymbol\omega]_\times\mathbf p\\ \mathbf 0^\top&0\end{bmatrix}
+\quad\Rightarrow\quad
+\boxed{\boldsymbol\xi_A=\operatorname{Ad}_{\mathbf T_{AB}}\boldsymbol\xi_B,\quad
+\operatorname{Ad}_{\mathbf T}=\begin{bmatrix}\mathbf R&[\mathbf p]_\times\mathbf R\\ \mathbf 0&\mathbf R\end{bmatrix}}
+$$
+
+Số hạng $[\mathbf p]_\times\mathbf R\boldsymbol\omega=\mathbf p\times\boldsymbol\omega_A$ là **cánh tay đòn**: cảm biến đặt lệch tâm quay thì có thêm vận tốc dài. Covariance của twist đổi frame theo $\boldsymbol\Sigma_A=\operatorname{Ad}\boldsymbol\Sigma_B\operatorname{Ad}^\top$. [Chương 04](04_slam_mapping.md#pose-graph) dùng $\operatorname{Ad}$ trong Jacobian của pose graph.
+
+**Bước 11. Jacobian trái và phải: $\dot{\boldsymbol\theta}$ không phải $\boldsymbol\omega$.** Cho $\mathbf R(t)=\exp[\boldsymbol\theta(t)]_\times$ và trục quay cũng thay đổi. Tìm $\boldsymbol\omega_A$ trong $\dot{\mathbf R}\mathbf R^\top=[\boldsymbol\omega_A]_\times$. Viết $\hat{\boldsymbol\theta}=[\boldsymbol\theta]_\times$ và xét
+
+$$
+\mathbf S(s)=\Big(\tfrac{\partial}{\partial t}e^{s\hat{\boldsymbol\theta}}\Big)e^{-s\hat{\boldsymbol\theta}},\qquad \mathbf S(0)=\mathbf 0,\quad \mathbf S(1)=[\boldsymbol\omega_A]_\times
+$$
+
+1. Đạo hàm theo $s$, đổi thứ tự hai đạo hàm: $\mathbf S'=\frac{\partial}{\partial t}\big(\hat{\boldsymbol\theta}e^{s\hat{\boldsymbol\theta}}\big)e^{-s\hat{\boldsymbol\theta}}-\mathbf S\hat{\boldsymbol\theta}=\dot{\hat{\boldsymbol\theta}}+\hat{\boldsymbol\theta}\mathbf S-\mathbf S\hat{\boldsymbol\theta}$.
+2. Với hai ma trận phản đối xứng, $[\mathbf a]_\times[\mathbf b]_\times-[\mathbf b]_\times[\mathbf a]_\times=[\mathbf a\times\mathbf b]_\times$. Đặt $\mathbf S=[\mathbf s]_\times$: $\ \mathbf s'=\dot{\boldsymbol\theta}+\hat{\boldsymbol\theta}\,\mathbf s$.
+3. Đây là phương trình tuyến tính bậc nhất, nghiệm tại $s=1$ là $\int_0^1e^{(1-u)\hat{\boldsymbol\theta}}\dot{\boldsymbol\theta}\,du$. Tích phân từng số hạng của chuỗi $\exp$ ra $\sum_k\frac{\hat{\boldsymbol\theta}^k}{(k+1)!}$, đúng là $\mathbf V$ của bước 5:
+
+$$
+\boxed{\boldsymbol\omega_A=\mathbf J_l(\boldsymbol\theta)\,\dot{\boldsymbol\theta},\quad \mathbf J_l=\mathbf V,\qquad
+\boldsymbol\omega_B=\mathbf J_r(\boldsymbol\theta)\,\dot{\boldsymbol\theta},\quad \mathbf J_r(\boldsymbol\theta)=\mathbf J_l(-\boldsymbol\theta)}
+$$
+
+Vế sau vì $\boldsymbol\omega_B=\mathbf R^\top\boldsymbol\omega_A$ và $\mathbf R^\top\int_0^1e^{(1-u)\hat{\boldsymbol\theta}}du=\int_0^1e^{-u\hat{\boldsymbol\theta}}du$.
+
+Đọc ngược lại, thêm một phép quay nhỏ $\boldsymbol\delta$ vào bên phải làm rotation vector đổi
+
+$$
+\log\big(e^{\hat{\boldsymbol\theta}}e^{\hat{\boldsymbol\delta}}\big)\approx\boldsymbol\theta+\mathbf J_r^{-1}(\boldsymbol\theta)\,\boldsymbol\delta
+$$
+
+Đây là khai triển Baker-Campbell-Hausdorff bậc nhất. Mọi bộ lọc và bài toán tối ưu trên manifold ([ESKF ở chương 03](03_estimation_localization.md#eskf), [pose graph ở chương 04](04_slam_mapping.md#pose-graph)) đều dựa vào nó để tính Jacobian của sai số. $\mathbf J_l\to\mathbf I$ khi góc nhỏ, nên người ta hay bỏ qua, và chỉ sai khi góc lớn.
+
+### 01.5.4. Mã giả và code
 
 ```text
 function SLERP(q0, q1, s):
@@ -647,6 +817,12 @@ function SLERP(q0, q1, s):
 
     ```python title="docs/scripts/se3_quaternion_slerp.py"
     --8<-- "docs/scripts/se3_quaternion_slerp.py:se3"
+    ```
+
+=== "Adjoint, Jacobian trái"
+
+    ```python title="docs/scripts/se3_quaternion_slerp.py"
+    --8<-- "docs/scripts/se3_quaternion_slerp.py:jac"
     ```
 
 === "Góc Euler"
@@ -701,7 +877,17 @@ $$
 
 **f) SLERP và nội suy thẳng rồi chuẩn hóa (nlerp)**, từ 0° đến 120°: tại $s=0.25$ SLERP cho 30.000°, nlerp cho 27.796°. Lấy trung bình hai **ma trận** cho $\det=0.25$: không còn là phép quay.
 
-**g) Tích phân gyro** 3 rad/s, 50 Hz, 60 s. Euler ($q\leftarrow q+\dot q\,\Delta t$): lệch 3.09° và $\|q\|$ phình lên 3.86. Công thức chính xác: lệch dưới $10^{-12}$ độ.
+**g) Tích phân gyro** 3 rad/s, 50 Hz, 60 s. Euler ($q\leftarrow q+\dot q\,\Delta t$): lệch 3.09° và $\|q\|$ phình lên 3.86. Công thức chính xác: lệch dưới $10^{-12}$ độ. Hai con số đầu tính được bằng tay. Một bước Euler nhân $q$ với $(\frac12\boldsymbol\omega\Delta t,\,1)$. Đặt $x=\frac12\|\boldsymbol\omega\|\Delta t=0.03$, $N=3000$ bước:
+
+1. Độ dài nhân $\sqrt{1+x^2}$ mỗi bước: $\|q_N\|=(1+x^2)^{N/2}=1.0009^{1500}=3.86$. **Luôn phình**, nên phải chuẩn hóa.
+2. Nửa góc quay được là $\arctan x$ thay vì $x$. Góc thiếu $2N(x-\arctan x)\approx\frac{N(\|\boldsymbol\omega\|\Delta t)^3}{12}=\frac{3000\cdot0.06^3}{12}=0.054$ rad $=3.09°$. Chuẩn hóa **không** sửa được sai số này.
+
+**h) Cánh tay đòn.** Đế chạy $0.4$ m/s, quay $3$ rad/s. LiDAR đặt trước tâm quay $0.1$ m, cùng hướng với đế. $\mathbf T_{LB}$ có $\mathbf p=(-0.1,0,\cdot)$, nên vận tốc dài của LiDAR là $(0.4,0,0)+(-0.1,0,\cdot)\times(0,0,3)=(0.4,\ 0.3,\ 0)$ m/s. Bỏ qua cánh tay đòn là bỏ mất 0.3 m/s chạy ngang.
+
+**i) $\dot{\boldsymbol\theta}$ và $\boldsymbol\omega$.** Đang ở $\boldsymbol\theta=(0,0,\frac\pi2)$, đổi $\boldsymbol\theta$ với tốc độ $(1,0,0)$:
+
+1. $\frac{\sin\theta}\theta=\frac{1-\cos\theta}\theta=0.6366$, nên $\boldsymbol\omega_A=\mathbf J_l\dot{\boldsymbol\theta}=(0.6366,\ 0.6366,\ 0)$ rad/s.
+2. Độ lớn chỉ $0.900$ rad/s và hướng lệch 45°. Coi $\dot{\boldsymbol\theta}$ là vận tốc góc thì sai cả hai.
 
 ### 01.5.6. Bẫy hay gặp
 
@@ -710,6 +896,8 @@ $$
 - **Nội suy hoặc lọc góc Euler**: nhảy ở ±180° và hỏng gần pitch ±90°.
 - **`rpy` trong URDF** là $\mathbf R_z\mathbf R_y\mathbf R_x$. Hiểu ngược thứ tự ra frame camera sai.
 - **Nhân chuỗi ma trận hàng nghìn lần không trực giao hóa lại**: $\mathbf R$ co giãn dần.
+- **Lấy hiệu hai rotation vector chia $\Delta t$ làm vận tốc góc**: thiếu $\mathbf J_l$. Dùng $\log(\mathbf R_1\mathbf R_0^\top)/\Delta t$.
+- **Chép $\operatorname{Ad}$ từ sách xếp twist $(\boldsymbol\omega,\mathbf v)$**: khối $[\mathbf p]_\times\mathbf R$ nằm ở góc dưới trái thay vì trên phải.
 
 ### 01.5.7. Tự kiểm tra
 
@@ -737,13 +925,25 @@ Không. Đó là chỗ hỏng của bộ ba góc roll, pitch, yaw. Cùng tư th�
 $q_1$ và $-q_1$ là cùng một hướng, nhưng một cái nằm gần $q_0$ hơn trên mặt cầu. Không đổi dấu thì SLERP đi cung dài, vật xoay ngược gần hết một vòng.
 </details>
 
+<details markdown="1">
+<summary markdown="span">5. IMU đặt lệch tâm quay của đế 0.2 m sang trái ($+y$). Xe quay tại chỗ 2 rad/s. Vận tốc dài của IMU?</summary>
+
+$\mathbf v+\boldsymbol\omega\times\mathbf r=(0,0,2)\times(0,0.2,0)=(-0.4,\ 0,\ 0)$ m/s: IMU chạy **lùi**. Vận tốc góc giống hệt đế.
+</details>
+
+<details markdown="1">
+<summary markdown="span">6. Khi nào $\mathbf J_l(\boldsymbol\theta)\dot{\boldsymbol\theta}=\dot{\boldsymbol\theta}$ chính xác?</summary>
+
+Khi $\dot{\boldsymbol\theta}$ song song $\boldsymbol\theta$, tức trục quay đứng yên: $\boldsymbol\Omega\dot{\boldsymbol\theta}=\mathbf 0$. Xe trên mặt phẳng luôn như vậy, nên với xe $\dot\theta=\omega$.
+</details>
+
 ## 01.6. TF2: đại số cây và nội suy theo thời gian {#tf2}
 
 ### 01.6.1. Tại sao cần
 
 Scan đo lúc 10.000 s, odometry phát lúc 9.990 s và 10.023 s, bản đồ sửa lúc 9.800 s. Muốn đặt một tia lên bản đồ phải ghép ba phép biến đổi **tại cùng một thời điểm** mà không phép nào được đo đúng lúc đó. `tf2::BufferCore` lo hai việc: đi trên cây, và lấy từng cạnh tại đúng thời điểm yêu cầu.
 
-### 01.6.2. Mental model
+### 01.6.2. Hình dung
 
 Mỗi frame con giữ **một** cuốn sổ ghi "tôi ở đâu so với cha, lúc mấy giờ", dài 10 s. Hỏi tại một thời điểm nằm giữa hai dòng thì tf2 nội suy. Hỏi sau dòng cuối hoặc trước dòng đầu thì tf2 **từ chối** chứ không đoán. Lời từ chối đó là lỗi extrapolation.
 
@@ -811,7 +1011,7 @@ $$
 | `... but only time 100.000000 is in the buffer` | Cạnh mới có đúng một mẫu nên không nội suy được | Chờ mẫu thứ hai |
 | `TF_OLD_DATA ignoring data from the past` | Stamp lùi quá 10 s, hay gặp khi phát lại bag hoặc lẫn `use_sim_time` | Khởi động lại node, đặt `use_sim_time` giống nhau |
 
-### 01.6.4. Pseudocode và code
+### 01.6.4. Mã giả và code
 
 ```text
 function LOOKUP(target, source, t):
@@ -901,7 +1101,7 @@ Không ai viết tay hàng chục cạnh TF. Bạn mô tả robot một lần tr
 !!! note "Học song song"
     Khóa [ROS 2 for Beginners Level 2 - TF | URDF | RViz | Gazebo](https://www.udemy.com/course/ros2-tf-urdf-rviz-gazebo/) (Edouard Renard) dạy phần này bằng thao tác trên màn hình: tạo URDF, Xacro, xem TF trong RViz, đưa vào Gazebo. Sách này chỉ đọc được phần giới thiệu khóa học, chưa xem video, nên không trích số bài giảng và không dùng nội dung của khóa.
 
-### 01.7.2. Mental model
+### 01.7.2. Hình dung
 
 ```mermaid
 flowchart LR
@@ -946,7 +1146,7 @@ $$
 | TF từ `robot_state_publisher` | 0.219989 | 0.106126 | 0.289731 |
 | `Chain.fk` của repo C | 0.219989 | 0.106126 | 0.289731 |
 
-Phần động học của tay máy này ở [02b](02b_manipulator_kinematics_dynamics.md).
+Phần động học của tay máy này ở [02](02_kinematics_dynamics.md).
 
 **c) `rpy` của camera optical.** Repo C đặt `camera_optical_frame` với `rpy="-π/2 0 -π/2"` so với `camera_link` (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:225-228`): từ quy ước ROS ($x$ ra trước) sang quy ước ảnh ($z$ ra trước, $x$ sang phải).
 
@@ -989,6 +1189,36 @@ Cột QoS ghi reliability / durability / depth. Đây là điểm xuất phát, 
 | Node nhẹ, mọi callback dưới 1 ms | mặc định | `SingleThreadedExecutor` | Không cần khóa, dễ suy luận |
 | Vòng điều khiển từ 100 Hz | không qua topic; `RealtimePublisher` để giám sát | thread realtime riêng, `ros2_control` | Đường pub/sub cấp phát 8 đến 11 lần mỗi message |
 | Vi điều khiển | best effort cho dữ liệu dày | `rclc_executor`, số handle cố định | Bộ nhớ tĩnh |
+
+**Theo máy tính.** Cột tần số là mức nên thiết kế cho **mỗi callback**, không phải giới hạn của phần cứng.
+
+| Nền tảng | CPU, RAM | Middleware và ngôn ngữ | Executor | Tần số | Môi trường hợp |
+|---|---|---|---|---|---|
+| ESP32 | 2 nhân 240 MHz, 520 kB SRAM | micro-ROS (XRCE-DDS), C, bộ nhớ tĩnh. RAM cần: [mục 06.8](06_perception_microros.md#choose) | `rclc_executor` trên task riêng; vòng PID ở task khác | Topic 10 đến 50 Hz, vòng điều khiển 50 đến 1000 Hz **không** qua topic | Sát động cơ, cảm biến; Wi-Fi hoặc serial |
+| Raspberry Pi hoặc tương đương | 4 nhân ARM, 2 đến 8 GB | `rclcpp`, gộp node bằng composition. `rclpy` cho việc dưới 30 Hz | `SingleThreadedExecutor` mỗi nhóm việc | Đến 200 Hz với `rclcpp` | Trên xe, chạy pin |
+| Laptop, mini PC | từ 4 nhân x86, từ 8 GB | Cả hai ngôn ngữ, Nav2, MoveIt | `MultiThreadedExecutor`, $T\ge p+1$ | Đến 1 kHz với `rclcpp`, đến 100 Hz với `rclpy` | Lab, trạm điều khiển |
+| PC realtime | như trên, kernel PREEMPT_RT | `ros2_control`, C++ | Thread riêng `SCHED_FIFO` cho vòng điều khiển | 500 Hz đến 1 kHz | Tay máy điều khiển mô-men |
+
+**Tính ngân sách CPU và RAM** trước khi chọn. Tải là $U=\sum_jf_jc_j$, bộ nhớ hàng đợi của một topic là $S\cdot\texttt{depth}\cdot(1+N_{sub})$ byte.
+
+| Đo trên Xeon 2.8 GHz, x86 | `rclcpp` | `rclpy` |
+|---|---|---|
+| CPU mỗi lần phát và nhận `String` 200 byte, cùng tiến trình | 7 µs (`Static...`: 6 µs; intra-process: 4 µs) | 98 µs |
+| CPU mỗi lần phát và nhận ảnh 921 600 byte | 408 µs (intra-process: 20 µs) | 755 µs |
+| RAM riêng của một node nhỏ, Fast DDS | 6.1 MB | 25.8 MB |
+| RAM riêng của một node nhỏ, Cyclone DDS | 2.0 MB | 22.6 MB |
+
+Ví dụ: 20 node Python với Fast DDS chiếm $20\cdot25.8=516$ MB, một nửa RAM của Pi 1 GB, trước khi làm việc gì. Topic IMU 1 kHz đọc bằng `rclpy` tốn $1000\cdot98\ \mu\text s=9.8\,\%$ một nhân Xeon; máy chậm hơn $k$ lần thì nhân $k$. Chưa đo trên Raspberry Pi. Ảnh thô với `depth` 10 và hai subscription giữ tới $0.92\cdot10\cdot3=27.6$ MB.
+
+**Theo mạng:**
+
+| Môi trường | Chọn | Tránh |
+|---|---|---|
+| Mọi node trên một máy | Composition và intra-process cho ảnh, point cloud | Đặt `ROS_LOCALHOST_ONLY=1` với Cyclone khi có trên 9 node ([lỗi thật](../02_ros2_cli_from_zero.md#dds)) |
+| Ethernet cố định | Reliable cho mọi thứ trừ ảnh | |
+| Wi-Fi yếu, robot chạy xa | Best effort cho dữ liệu dày, lệnh lái `depth` 1 kèm watchdog, ảnh nén | Reliable cho lệnh lái: trễ tới 1.8 s ở bảng 01.2.4 |
+| Nhiều robot chung mạng | Mỗi robot một `ROS_DOMAIN_ID`, namespace, hoặc Discovery Server | Tất cả ở domain 0: $O(n^2e)$ bản tin discovery |
+| Mạng chặn multicast | Khai peer tĩnh trong XML ([cách làm](../02_ros2_cli_from_zero.md#dds)) | |
 
 Áp vào repo A: `/scan` đang là reliable. Bridge và Nav2 chạy trên cùng laptop nên không sao; nếu tách sang hai máy qua Wi-Fi thì đặt `reliable_qos: false` (`_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_lidar_bridge/config/lidar_bridge.yaml:12`), sau khi kiểm tra không node nào đòi reliable.
 
