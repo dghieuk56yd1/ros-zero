@@ -34,6 +34,7 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`test_particle_filter_mcl.py`](test_particle_filter_mcl.py) | Test cho mục 03.9, chỉ cần numpy |
 | [`ch04_amcl.py`](ch04_amcl.py) | Code và số liệu của [chương 4](../book/04_amcl.md) (cần numpy, chạy khoảng 1 phút) |
 | [`test_ch04_amcl.py`](test_ch04_amcl.py) | Test cho chương 4, gồm đối chiếu với thư viện và node `nav2_amcl` |
+| [`test_tier2_examples.py`](test_tier2_examples.py) | Tính lại số trong các bước tính tay và phần tự kiểm tra của chương 1 đến 4 |
 | [`ch04_nav2_amcl.cpp`](ch04_nav2_amcl.cpp) | Giao diện C tới thư viện `nav2_amcl`, test tự biên dịch (cần ROS 2 Humble) |
 | [`ch04_fake_robot.py`](ch04_fake_robot.py) | Robot giả lập để chạy node `amcl` thật không cần phần cứng (cần ROS 2 Humble) |
 | [`slam_occupancy_posegraph.py`](slam_occupancy_posegraph.py) | Code và số liệu của [04. SLAM và lập bản đồ](../book/04_slam_mapping.md): lưới log-odds, FastSLAM, pose graph, quên pose, đóng vòng và loại vòng sai, EKF lặp, dự đoán bằng IMU (cần numpy, chạy khoảng 60 s) |

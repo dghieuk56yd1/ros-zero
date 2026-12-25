@@ -4,14 +4,15 @@
     - **Cần có trước**: vị trí xe theo thời gian ([Bước 4](01_diff_drive_odometry.md)), TF theo thời gian ([mục 01.6](01_architecture_dds_tf2.md#tf2)).
     - **Học xong làm được**: biến byte từ LiDAR thành `LaserScan` đúng mốc giờ, và nắn lại vòng quét bị méo khi xe chạy.
     - **Nối sang bước sau**: đã có odometry và vòng quét. Bước 7 ghép hai thứ đó với một bản đồ.
+    - **Đọc lần đầu**: ở mỗi mục, đọc *Tại sao cần*, *Hình dung*, *Ví dụ tính số* và *Tự kiểm tra* trước. Phần dẫn xuất và phân tích để lượt hai.
 
 Chương 1 và 2 cho tư thế xe và tốc độ bánh. Chương này đi theo dữ liệu LiDAR của repo A từ byte trên UART đến `sensor_msgs/LaserScan`, rồi sửa hai lỗi về thời gian: mốc giờ của vòng quét và méo do xe di chuyển trong lúc quét (motion distortion).
 
 !!! info "Mức kiểm chứng"
-    - **Đã chạy**: toàn bộ code và số liệu ([`ch03_lidar.py`](../scripts/ch03_lidar.py), 26 test trong [`test_ch03_lidar.py`](../scripts/test_ch03_lidar.py)). Một test biên dịch `amr_lds006.cpp` và `amr_scan_packet.cpp` gốc rồi so từng khung, từng tia; một test gọi hàm gốc trong `bridge_node.py`.
+    - **Đã chạy**: toàn bộ code và số liệu ([`ch03_lidar.py`](../scripts/ch03_lidar.py), 26 test trong [`test_ch03_lidar.py`](../scripts/test_ch03_lidar.py)). Một test biên dịch `amr_lds006.cpp` và `amr_scan_packet.cpp` gốc rồi so từng khung, từng tia; một test gọi hàm gốc trong `bridge_node.py`. Số trong các bước tính tay và phần tự kiểm tra: [`test_tier2_examples.py`](../scripts/test_tier2_examples.py).
     - **Đã chạy trên ROS 2 Humble của RoboStack** (conda, Python 3.14, không phải Ubuntu 22.04): node [`ch03_deskew_node.py`](../scripts/ch03_deskew_node.py), phép thử [`ch03_laser_geometry.cpp`](../scripts/ch03_laser_geometry.cpp) với `laser_geometry` 2.4.1, và 36 test chức năng gốc của `amr_lidar_bridge` (đều pass).
     - **Mô phỏng, không phải robot thật**: sai số méo tính trên một phòng 6 m x 4 m giả lập, tia không nhiễu.
-    - **Chưa chạy**: firmware và cảm biến thật; ảnh hưởng của khử méo lên AMCL và slam_toolbox.
+    - **Chưa chạy**: firmware và cảm biến thật; ảnh hưởng của khử méo lên slam_toolbox. Ảnh hưởng lên AMCL đo ở [Bước 7](04_amcl.md#462-tham-so-chinh-inh).
 
 ```bash
 pip install numpy pytest
@@ -22,6 +23,12 @@ python3 -m pytest -q docs/scripts          # test của node tự bỏ qua nếu
 ## 3.1. Ký hiệu, frame và tham số
 
 Frame theo cây TF của repo A: `odom` ($O$) → `base_footprint` ($B$) → `laser_frame` ($L$). $\mathbf T_{AB}$ là phép biến đổi đưa tọa độ từ frame $B$ sang frame $A$. Góc dương ngược chiều kim đồng hồ quanh trục $z$ hướng lên.
+
+??? note "Ôn nhanh: byte, số hex, little-endian, mod"
+    - **Byte** là số từ 0 đến 255. Viết bằng **hex** (hệ 16) thì vừa hai chữ số: `0x2C` $=2\cdot16+12=44$. `0x` chỉ là dấu hiệu báo "đây là hex".
+    - **Số lớn hơn 255** cần hai byte. **Little-endian** đặt byte **nhỏ trước**: `e8 03` là `0x03E8` $=3\cdot256+232=1000$.
+    - **$a \bmod n$** là phần dư khi chia cho $n$: $365\bmod360=5$, $-90\bmod360=270$. Dùng để góc chạy vòng tròn.
+    - **LiDAR 2D** là một thước đo xa đặt trên đầu quay. Mỗi vòng nó đo 360 khoảng cách, mỗi độ một lần.
 
 | Ký hiệu | Ý nghĩa | Đơn vị |
 |---|---|---|
@@ -65,6 +72,36 @@ flowchart LR
 
 ### 3.2.1. Bài toán
 
+#### Tại sao cần
+
+LiDAR gửi khoảng 9500 byte mỗi giây qua một sợi dây, liền một mạch, không có dấu chấm hay dấu cách. Chỉ cần đọc lệch một byte là byte độ phản xạ bị hiểu thành khoảng cách, và mọi số phía sau đều sai.
+
+Dây lỏng hay nguồn nhiễu thì chắc chắn có lúc mất byte. Bộ tách khung phải tự nhận ra mình đang đọc lệch và **tự bắt lại nhịp**.
+
+#### Hình dung
+
+Đọc một cuốn sách bị xóa hết dấu câu, nhưng mỗi câu đều dài đúng 22 chữ, bắt đầu bằng chữ "FA" và kết thúc bằng tổng của các chữ trước đó.
+
+- Thấy "FA" thì **đoán** đây là đầu câu.
+- Đếm đủ 22 chữ rồi **cộng thử**. Tổng khớp thì nhận cả câu.
+- Tổng không khớp thì đoán sai, hoặc câu bị hỏng. Tìm chữ "FA" kế tiếp trong phần **đã đọc**, đừng vứt hết.
+
+```mermaid
+stateDiagram-v2
+    state "Tìm 0xFA" as H
+    state "Gom đủ 22 byte" as G
+    state "Cộng thử checksum" as C
+    state "Trả về 4 điểm đo" as OK
+    [*] --> H
+    H --> G: gặp 0xFA và chỉ số hợp lệ
+    G --> C: đủ 22 byte
+    C --> OK: khớp
+    C --> H: sai, giữ lại từ 0xFA kế tiếp
+    OK --> H: xóa bộ đệm
+```
+
+#### Vào và ra
+
 - **Vào**: luồng byte UART, có thể mất byte hoặc sai byte, không có dấu phân cách khung.
 - **Ra**: các khung hợp lệ, mỗi khung 4 cặp (khoảng cách, độ phản xạ).
 - **Yêu cầu**: một byte hỏng chỉ được làm mất đúng khung chứa nó.
@@ -83,7 +120,9 @@ Khung là 22 byte $b_0,\dots,b_{21}$, số 16 bit theo little-endian:
 | $4+4j$ đến $7+4j$ | Khoảng cách (mm) và độ phản xạ của điểm $j$. Khoảng cách 0, `0x7777`, `0x8888`, `0x9999` nghĩa là không đo được |
 | 20-21 | Checksum |
 
-Khung được nhận khi header, chỉ số và checksum đều đúng:
+Ví dụ đọc chỉ số: byte 1 là `0xA2`, trừ `0xA0` được $c=2$, nên bốn điểm trong khung nằm ở 8°, 9°, 10°, 11°. Chín mươi khung nhân bốn điểm là đủ 360°.
+
+Khung được nhận khi header, chỉ số và checksum đều đúng. Vế phải là hai byte cuối ghép theo little-endian:
 
 $$
 \sum_{n=0}^{19}b_n=b_{20}+256\,b_{21}
@@ -92,7 +131,7 @@ $$
 **Mệnh đề 1.** Checksum phát hiện mọi lỗi một byte.
 *Chứng minh.* Đổi $b_n$ một lượng $\delta\ne0$, $|\delta|\le255$. Nếu $n\le19$, vế trái đổi $\delta$, vế phải giữ nguyên. Nếu $n=20$ hoặc $21$, vế phải đổi $\delta$ hoặc $256\delta$, vế trái giữ nguyên. Đẳng thức sai trong mọi trường hợp. ∎
 
-**Lỗi hai byte** lọt qua khi hai thay đổi triệt tiêu, ví dụ hai byte đổi chỗ cho nhau. Nếu cả hai byte bị thay bằng giá trị ngẫu nhiên đều, xác suất tổng không đổi là $\sum_q p(q)^2$, với $p$ là phân bố của tổng hai byte:
+**Lỗi hai byte** lọt qua khi hai thay đổi triệt tiêu, ví dụ hai byte đổi chỗ cho nhau. Nếu cả hai byte bị thay bằng giá trị ngẫu nhiên đều, xác suất tổng không đổi là $\sum_q p(q)^2$, với $p$ là phân bố của tổng hai byte. Giống tổng hai con xúc xắc, tổng ở giữa dễ gặp nhất: $p(q)=\frac{256-|q-255|}{256^2}$ với $q=0,\dots,510$. Cộng bình phương lại:
 
 $$
 P=\frac{2\cdot256^2+1}{3\cdot256^3}\approx0.26\ \%
@@ -167,9 +206,66 @@ Số khung nguyên vẹn lấy lại được từ 20000 khung, so với cách l
 
 Khi mất một byte, bộ đệm nuốt luôn header của khung sau. Xóa sạch bộ đệm thì mất thêm khung đó.
 
+### 3.2.7. Bẫy hay gặp
+
+| Triệu chứng | Nguyên nhân hay gặp | Cách kiểm tra |
+|---|---|---|
+| Khoảng cách toàn số vô lý như 59 m | Ghép byte ngược: `e8 03` đọc thành `0xE803` = 59395 | Đo tường cách đúng 1 m, phải thấy `e8 03` |
+| Không khung nào hợp lệ, byte trông ngẫu nhiên | Sai baud | Dòng byte đúng phải lặp lại `fa` sau mỗi 22 byte |
+| Khung hỏng nhiều khi motor quay | Nguồn 5 V sụt hoặc chung GND kém | Xem tỉ lệ khung hỏng khi đổi nguồn |
+| Dùng `0xFA` làm dấu tách khung duy nhất | `0xFA` cũng xuất hiện trong dữ liệu (250 mm là `fa 00`) | Luôn kèm kiểm tra chỉ số và checksum |
+
+### 3.2.8. Tự kiểm tra
+
+<details markdown="1">
+<summary markdown="span">1. Khung có byte 1 là 0xB4. Bốn điểm nằm ở những góc nào?</summary>
+
+`0xB4` $-$ `0xA0` $=180-160=20$. Góc đầu là $4\cdot20=80°$, nên bốn điểm ở 80°, 81°, 82°, 83°.
+</details>
+
+<details markdown="1">
+<summary markdown="span">2. Hai byte khoảng cách là f4 01. Bao nhiêu mét? Còn 10 27?</summary>
+
+`0x01F4` = 500 mm = 0.5 m. `0x2710` = 10000 mm = 10 m, vượt giới hạn 8 m của repo A nên bị bỏ ở bước gom vòng, dù khung vẫn hợp lệ.
+</details>
+
+<details markdown="1">
+<summary markdown="span">3. Mất đúng một byte ở giữa khung 7. Những khung nào bị mất?</summary>
+
+Chỉ khung 7. Bộ đệm gom 21 byte còn lại cộng byte `0xFA` của khung 8, checksum sai. Bộ tách tìm `0xFA` kế tiếp trong bộ đệm, gặp đúng đầu khung 8 và đi tiếp. Nếu trong khung 7 có một `0xFA` giả thì tốn thêm một lần thử, không mất thêm khung.
+</details>
+
+<details markdown="1">
+<summary markdown="span">4. Muốn LiDAR quay 10 vòng/s thì baud 115200 có đủ không?</summary>
+
+Không. Mỗi vòng cần 19800 bit nên 115200 baud chỉ tải được 5.82 vòng/s. Cần ít nhất 198000 bit/s, tức mức 230400 baud, mà điều này do cảm biến quyết định.
+</details>
+
 ## 3.3. Gom vòng quét và quy điểm về thân xe {#assembly}
 
 ### 3.3.1. Bài toán
+
+#### Tại sao cần
+
+Bộ tách khung đưa ra từng mẩu 4 điểm. SLAM, AMCL và costmap thì chỉ nhận **một vòng hoàn chỉnh**, dạng `LaserScan`: một mảng 360 số, vị trí thứ $i$ là góc thứ $i$. Ai đó phải ghép 90 mẩu thành một vòng, đặt đúng chỗ, và biết khi nào thì vòng cũ hết, vòng mới bắt đầu.
+
+#### Hình dung
+
+Mặt đồng hồ có 360 ô trống. Kim quét đi vòng quanh, cứ mỗi lần dừng lại điền 4 ô. Khi kim nhảy từ số lớn về số nhỏ là nó vừa qua mốc 0: chụp lại mặt đồng hồ, xóa trắng, điền vòng mới.
+
+Ô nào không có phản xạ thì ghi $+\infty$, nghĩa là "nhìn hết tầm mà không thấy gì". Đừng ghi 0: code không lọc theo `range_min` sẽ hiểu là có vật ngay sát mặt.
+
+```mermaid
+flowchart LR
+    F["Khung c<br/>4 điểm"] --> Q{"c nhỏ hơn<br/>khung trước?"}
+    Q -->|"có: qua mốc 0"| OUT["Xuất vòng cũ<br/>mở vòng mới"]
+    Q -->|"không"| IN["Tính ô i(k)"]
+    OUT --> IN
+    IN --> MIN["Giữ số nhỏ nhất<br/>trong ô"]
+    MIN --> F
+```
+
+#### Vào và ra
 
 - **Vào**: các khung liên tiếp và thời điểm nhận.
 - **Ra**: mảng $r_0,\dots,r_{N-1}$ theo quy ước `LaserScan`, thời điểm bắt đầu và thời gian của vòng; sau đó là tọa độ điểm trong $B$.
@@ -184,6 +280,8 @@ $$
 i(k)=\Big\lfloor \frac{N}{360}\big((s\,k+\beta)\bmod 360\big)+\tfrac12\Big\rfloor\bmod N
 $$
 
+Đọc từ trong ra ngoài: $s\,k$ đổi chiều nếu cảm biến quét theo chiều kim đồng hồ; $+\beta$ xoay cho khớp mũi xe; $\bmod360$ đưa về một vòng; nhân $\frac N{360}$ đổi độ sang số ô; $\lfloor\cdot+\frac12\rfloor$ là làm tròn; $\bmod N$ cuối cùng để ô 360 quay về ô 0.
+
 Phép làm tròn gây sai số góc tối đa $\frac{180}{N}$ độ. Nhiều mẫu rơi vào cùng một tia thì giữ khoảng cách **nhỏ nhất**, là lựa chọn an toàn cho tránh vật cản. Tia không có mẫu nào nhận $+\infty$ theo REP 117.
 
 **Điểm trong thân xe:**
@@ -193,6 +291,8 @@ $$
 \qquad
 \mathbf p_B=\mathbf R(\psi_m)\,\mathbf p+\begin{bmatrix}m_x\\ m_y\end{bmatrix}
 $$
+
+Vế trái đổi (góc, khoảng cách) sang $(x,y)$ trong frame LiDAR. Vế phải xoay theo góc lắp $\psi_m$ rồi cộng vị trí lắp: LiDAR đặt trước trục bánh 0.128 m nên vật cách LiDAR 1 m về phía trước là cách trục bánh 1.128 m.
 
 **Độ thưa của tia.** Hai tia liền nhau trên mặt vuông góc với tia cách nhau $r\,\Delta\varphi$ với $\Delta\varphi=2\pi/N$. Khoảng cách này vượt một ô bản đồ cạnh $h$ khi $r>h/\Delta\varphi$. Với $h=0.05$ m (`_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml:22`) và $N=360$, đó là $r>2.86$ m.
 
@@ -237,9 +337,68 @@ $$
 \mathbf p_B=\begin{bmatrix}2\cos30°+0.128\\ 2\sin30°\end{bmatrix}=\begin{bmatrix}1.8601\\ 1.0000\end{bmatrix}\ \text{m}
 $$
 
+### 3.3.7. Bẫy hay gặp
+
+| Triệu chứng trong RViz | Nguyên nhân hay gặp | Cách kiểm tra |
+|---|---|---|
+| Bản đồ bị lật gương, xe rẽ trái thì tường xoay sai chiều | Sai chiều quét $s$ | Đứng bên **trái** xe: điểm phải hiện ở $+y$ |
+| Vòng quét xoay lệch một góc cố định | $\beta$ hoặc `lidar_yaw` sai, hoặc khai cả hai nơi | Đặt tường phẳng trước mũi xe, hàng điểm phải vuông góc với trục $x$ |
+| Code tự viết thấy vật cản ngay tại xe | Tia trống ghi 0 thay vì $+\infty$ | Xem `ros2 topic echo /scan`, tìm số 0 |
+| Vật cản lệch đúng 13 cm | Quên $m_x$, coi LiDAR nằm ở trục bánh | Kiểm tra TF `base_footprint` → `laser_frame` |
+
+### 3.3.8. Tự kiểm tra
+
+<details markdown="1">
+<summary markdown="span">1. N = 360, β = 15°, s = +1. Mẫu k = 350 vào ô nào?</summary>
+
+$(350+15)\bmod360=5$, nên vào ô 5.
+</details>
+
+<details markdown="1">
+<summary markdown="span">2. Cảm biến quét theo chiều kim đồng hồ, β = 0. Mẫu k = 30 vào ô nào? Vật đó ở bên nào của xe?</summary>
+
+$-30\bmod360=330$. Ô 330 là góc −30°, tức phía trước bên **phải**. Nếu quên đổi chiều, vật sẽ hiện ở bên trái.
+</details>
+
+<details markdown="1">
+<summary markdown="span">3. Tia 90 đo được 1 m. Điểm đó ở đâu so với trục bánh của repo A?</summary>
+
+Trong LiDAR là $(0,\ 1)$ m, trong thân xe là $(0.128,\ 1)$ m: bên trái, hơi về phía trước.
+</details>
+
+<details markdown="1">
+<summary markdown="span">4. Mất ba khung đầu của một vòng (c = 0, 1, 2). Bộ gom có nhận ra vòng mới không? Vòng đó thiếu gì?</summary>
+
+Có. Khung kế tiếp là $c=3$, vẫn nhỏ hơn khung cuối vòng trước. 12 ô đầu giữ $+\infty$. Mốc $t_s$ trễ $\frac{3}{90}T\approx7$ ms so với tia 0 thật.
+</details>
+
 ## 3.4. Mốc thời gian của vòng quét {#stamps}
 
 ### 3.4.1. Bài toán
+
+#### Tại sao cần
+
+Một vòng quét kèm giờ sai cũng tai hại như một vòng quét sai. TF2 dùng con số giờ đó để hỏi "lúc ấy xe đang ở đâu". Xe đang xoay 0.4 rad/s mà giờ lệch 218 ms thì mọi bức tường bị đặt lệch 5°, tức 26 cm ở khoảng cách 3 m.
+
+Thêm nữa, ESP32 và laptop có **hai đồng hồ khác nhau**, và gói tin đi qua Wi-Fi mất thời gian không đều.
+
+#### Hình dung
+
+Bạn chụp ảnh **toàn cảnh** bằng cách lia máy từ trái sang phải trong 0.2 s, rồi gửi ảnh cho bạn bè. Ghi giờ nào lên ảnh: lúc bắt đầu lia, lúc lia xong, hay lúc bạn bè nhận được? Ba con số khác nhau. Quy ước của ROS là **lúc bắt đầu**.
+
+```mermaid
+sequenceDiagram
+    participant L as LiDAR và ESP32
+    participant P as Laptop
+    Note over L: t_s: tia đầu tiên (header.stamp phải là đây)
+    L->>L: quét một vòng, T = 208 ms
+    Note over L: t_s + T: quét xong
+    L->>P: gói UDP, trễ ℓ
+    Note over P: t_rx = t_s + T + ℓ
+    Note over P: Mất đồng bộ đồng hồ thì chỉ còn biết t_rx,<br/>phải tự trừ T và ℓ
+```
+
+#### Vào và ra
 
 - **Vào**: giờ ESP32 lúc bắt đầu vòng, giờ laptop lúc nhận gói, $T$, trạng thái đồng bộ đồng hồ.
 - **Ra**: $t_s$ theo giờ ROS và thời điểm $t_i$ của từng tia.
@@ -248,7 +407,7 @@ $$
 
 ### 3.4.2. Mô hình toán và dẫn xuất
 
-**Thời điểm từng tia.** Giả sử đầu quét quay đều trong một vòng, mẫu $k$ đo lúc $t_s+\frac{k}{360}T$. Đảo ngược phép đánh số tia:
+**Thời điểm từng tia.** Giả sử đầu quét quay đều trong một vòng, mẫu $k$ đo lúc $t_s+\frac{k}{360}T$. Muốn biết giờ của ô $i$ thì phải hỏi ngược lại: ô $i$ do mẫu $k$ nào điền? Đảo phép đánh số tia ở mục 3.3 (trừ $\beta$, rồi đổi chiều) được $k$, chia 360 được phần của vòng quay $\lambda_i\in[0,1)$:
 
 $$
 \boxed{t_i=t_s+\lambda_i T,\qquad \lambda_i=\frac{\big(s(\tfrac{360}{N}i-\beta)\big)\bmod 360}{360}}
@@ -263,6 +422,8 @@ $$
 t_1=t_0+d_u+\theta,\qquad t_3=t_2+d_d-\theta
 $$
 
+Có hai phương trình nhưng ba ẩn $\theta,d_u,d_d$, nên không giải đúng được. Mẹo của NTP là **giả sử hai chiều trễ như nhau**. Từ phương trình đầu, $t_1-t_0=d_u+\theta$. Từ phương trình sau, $t_2-t_3=\theta-d_d$. Lấy trung bình thì phần trễ gần như triệt tiêu:
+
 $$
 \hat\theta=\frac{(t_1-t_0)+(t_2-t_3)}2=\theta+\frac{d_u-d_d}2,
 \qquad
@@ -276,6 +437,8 @@ $$
 $$
 \frac1T\int_{t_s}^{t_s+T}(t-t^*)^2dt=T^2\Big[\frac1{12}+\big(c-\tfrac12\big)^2\Big]
 $$
+
+Vế trái là trung bình của bình phương độ lệch giờ trên cả vòng. $\frac1{12}$ là phần không tránh được vì vòng quét kéo dài; $(c-\frac12)^2$ là phần phạt vì đặt mốc lệch khỏi giữa. Thay $c=0$ được $\frac1{12}+\frac14=\frac13$.
 
 Giá trị nhỏ nhất ở $c=\frac12$. Hệ số RMS là $T/\sqrt3$ nếu stamp ở đầu vòng, $T/\sqrt{12}$ nếu ở **giữa vòng**: giảm một nửa. Ngoài ra, stamp ở đầu vòng làm cả vòng quét trông như bị xoay $-\omega T/2$, stamp ở cuối vòng xoay $+\omega T/2$.
 
@@ -329,9 +492,66 @@ Sửa cho repo A `[Đề xuất mới - chưa có trong repo gốc]`, trong `_re
 - **Bước nhảy khi mất đồng bộ**: stamp nhảy $T+\ell=218$ ms (giả định $\ell=10$ ms). Ở 0.4 rad/s, vòng quét xoay đột ngột 5.0° so với `/odom`.
 - **$\beta=90°$**: tia 89 đo lúc 207.8 ms nhưng tia 90 đo lúc 0 ms.
 
+### 3.4.7. Bẫy hay gặp
+
+| Triệu chứng | Nguyên nhân hay gặp | Cách kiểm tra |
+|---|---|---|
+| Xe đứng yên thì `/scan` khớp tường, xoay thì tường xoay theo rồi trở về | Stamp lệch | Xoay tại chỗ đều, xem tường trong RViz với Fixed Frame `odom` |
+| RViz báo `Message Filter dropping message`, lý do `the timestamp on the message is earlier than all the data in the transform cache` | Stamp là giờ ESP32 tính từ lúc bật nguồn, chưa đồng bộ | So `header.stamp` với `date +%s` |
+| Nhảy góc đột ngột mỗi khi Wi-Fi chập chờn | Chuyển giữa hai kiểu stamp khác nghĩa (đầu vòng và cuối vòng) | Trừ $T$ khi dùng giờ nhận, như bản sửa ở mục 3.4.4 |
+| Dùng `now()` cho tiện | Đó là giờ nhận gói, không phải giờ đo | Chỉ dùng `now()` khi xe luôn đứng yên |
+
+### 3.4.8. Tự kiểm tra
+
+<details markdown="1">
+<summary markdown="span">1. Gói tới lúc 100.000 s, T = 208.3 ms, trễ giả định 10 ms, đồng hồ chưa đồng bộ. header.stamp phải là bao nhiêu?</summary>
+
+$t_s=100.000-0.010-0.2083=99.7817$ s.
+</details>
+
+<details markdown="1">
+<summary markdown="span">2. Với vòng quét đó, tia 180 được đo lúc nào (s = +1, β = 0)?</summary>
+
+$\lambda_{180}=\frac{180}{360}=0.5$, nên $t=99.7817+0.1042=99.8858$ s.
+</details>
+
+<details markdown="1">
+<summary markdown="span">3. Chiều đi Wi-Fi trễ 12 ms, chiều về 4 ms. NTP ước lượng độ lệch đồng hồ sai bao nhiêu? Client có biết không?</summary>
+
+Sai $\frac{12-4}{2}=4$ ms. Client chỉ thấy tổng 16 ms, nên biết sai số **không quá** 8 ms, không biết con số thật. Ở 0.4 rad/s, 4 ms là 0.09°, bỏ qua được.
+</details>
+
+<details markdown="1">
+<summary markdown="span">4. Chưa có node khử méo. Đặt stamp ở giữa vòng thay vì đầu vòng được lợi gì?</summary>
+
+Sai số RMS giảm một nửa (từ $T/\sqrt3$ xuống $T/\sqrt{12}$), và cả vòng quét không còn bị xoay ảo $\omega T/2$. Méo thì vẫn còn: nửa đầu lệch một phía, nửa sau lệch phía kia.
+</details>
+
 ## 3.5. Khử méo do chuyển động (de-skew) {#deskew}
 
 ### 3.5.1. Bài toán
+
+#### Tại sao cần
+
+LiDAR rẻ quay chậm. Trong 208 ms của một vòng, xe xoay 0.4 rad/s đã quay thêm 4.8°. Tia đầu và tia cuối cùng nhìn một hướng nhưng thấy bức tường ở hai chỗ khác nhau. Trong phòng giả lập, điểm quét lệch tới 29 cm.
+
+SLAM nhìn vòng quét méo đó dễ vẽ tường dày hoặc tường đôi. AMCL thì chấm điểm sai cho hạt đúng ([Bước 7](04_amcl.md#462-tham-so-chinh-inh) đo được phần thiệt hại này).
+
+#### Hình dung
+
+Chụp ảnh toàn cảnh khi đang ngồi trên xe chạy: mỗi dải ảnh được chụp từ **một chỗ đứng khác nhau**, nên ghép thẳng vào nhau thì nhà cửa bị cong. Nhưng nếu biết lúc chụp từng dải mình đứng ở đâu, ta tính lại được: "dải này nếu chụp từ **giữa đường** thì nằm ở đâu".
+
+Khử méo là làm đúng việc đó cho từng tia, với "mình đứng ở đâu" lấy từ odometry.
+
+```mermaid
+flowchart LR
+    A["Điểm p_i<br/>LiDAR lúc t_i"] -->|"T_BL"| B["Thân xe<br/>lúc t_i"]
+    B -->|"T_OB(t_i)"| C["odom<br/>(đứng yên)"]
+    C -->|"T_OB(t*) đảo"| D["Thân xe<br/>lúc t*"]
+    D -->|"T_BL đảo"| E["Điểm p_i*<br/>LiDAR lúc t*"]
+```
+
+#### Vào và ra
 
 - **Vào**: điểm $\mathbf p_i$ đo lúc $t_i$, mỗi điểm nằm trong $L$ **tại thời điểm của nó**; tư thế $\mathbf T_{OB}(t)$ từ `/odom`.
 - **Ra**: cùng các điểm đó, biểu diễn trong $L$ tại một thời điểm duy nhất $t^*$.
@@ -348,11 +568,15 @@ $$
 \boxed{\mathbf p_i^*=\mathbf T_{BL}^{-1}\,\mathbf T_{OB}(t^*)^{-1}\,\mathbf T_{OB}(t_i)\,\mathbf T_{BL}\,\mathbf p_i}
 $$
 
+Đọc công thức từ **phải sang trái**, đúng thứ tự mũi tên trong sơ đồ: đưa điểm từ LiDAR ra thân xe, từ thân xe ra `odom` theo tư thế **lúc đo**, rồi quay về thân xe theo tư thế **lúc $t^*$**, rồi về LiDAR. Frame `odom` chỉ là trạm trung chuyển đứng yên; nếu xe không chạy thì hai phép ở giữa triệt tiêu và $\mathbf p_i^*=\mathbf p_i$.
+
 **Độ lớn của méo.** Với $\Delta t=t_i-t^*$ nhỏ, khai triển bậc nhất theo twist của $L$. Khi $\psi_m=0$ và $m_y=0$, vận tốc của gốc $L$ là $(v,\ \omega m_x)$, nên:
 
 $$
 \mathbf p_i^*-\mathbf p_i\approx\Delta t\begin{bmatrix}v-\omega\,p_y\\ \omega\,(m_x+p_x)\end{bmatrix}
 $$
+
+Đây chính là công thức vận tốc của một điểm gắn với thân ở [chương 1](01_diff_drive_odometry.md#122-mo-hinh-toan-va-dan-xuat), nhân với thời gian $\Delta t$. Điểm nằm tại $(m_x+p_x,\ p_y)$ trong thân xe.
 
 Phần do quay tỉ lệ với tầm đo $r$, nên xe quay chậm vẫn hại hơn xe chạy thẳng. Ở 0.4 rad/s, méo vượt một ô 5 cm ngay từ $r=\frac{0.05}{\omega T}=0.6$ m.
 
@@ -431,7 +655,14 @@ $$
 \Delta\mathbf p\approx-0.05208\begin{bmatrix}0.2-0.4\cdot3\\ 0.4\cdot0.128\end{bmatrix}=\begin{bmatrix}52.08\\ -2.67\end{bmatrix}\ \text{mm}
 $$
 
-Công thức chính xác cho $(52.05,\ -3.21)$ mm.
+Công thức chính xác cho $(52.05,\ -3.21)$ mm. Tính theo đúng bốn mũi tên của sơ đồ, gộp hai phép ở giữa thành chuyển động của xe từ $t^*$ tới $t_i$:
+
+1. Ra thân xe: $(0,3)+(0.128,0)=(0.128,\ 3)$ m.
+2. Từ $t^*$ lùi về $t_i$ là $-52.08$ ms: xe đi $0.2\cdot(-0.05208)=-10.4$ mm và xoay $0.4\cdot(-0.05208)=-0.02083$ rad $=-1.19°$.
+3. Áp chuyển động đó vào điểm: $(0.128\cos1.19°+3\sin1.19°-0.0104,\ -0.128\sin1.19°+3\cos1.19°+0.0001)=(0.1801,\ 2.9968)$ m.
+4. Về LiDAR: $(0.1801-0.128,\ 2.9968)=(0.0521,\ 2.9968)$ m.
+
+So với điểm đo $(0,3)$: dời $52.05$ mm theo $x$, $-3.21$ mm theo $y$. Bức tường không dời; chỗ đứng để nhìn nó mới dời.
 
 **Cả vòng quét** trong phòng giả lập. Mỗi ô là sai số vị trí điểm trong `odom`, RMS / lớn nhất, đơn vị mm. $v$ tính bằng m/s, $\omega$ bằng rad/s. Cột tăng tốc xuất phát từ đứng yên với 0.8 m/s² và 2 rad/s², là giới hạn gia tốc của Nav2 trong repo A (`_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:317`).
 
@@ -449,6 +680,42 @@ Công thức chính xác cho $(52.05,\ -3.21)$ mm.
 - **Khi tăng tốc**, sai số hướng của nội suy 30 Hz là 0.28 mrad, của twist không đổi là 10.9 mrad.
 - **Sau khi chia lại thành `LaserScan`** ($v=0.3$, $\omega=0.4$): sai số khoảng cách từng tia giảm từ 17.7 xuống 3.2 mm (trung vị) và từ 75.2 xuống 21.8 mm (bách phân vị 90). Phần còn lại do làm tròn góc.
 - **Tia trống**: 4 trên 360 tia ở ±0.4 rad/s, 30 tia ở 3.0 rad/s. Đường nối rộng 4.8° và 35.8°.
+
+### 3.5.7. Bẫy hay gặp
+
+| Triệu chứng | Nguyên nhân hay gặp | Cách kiểm tra |
+|---|---|---|
+| Khử xong méo **gấp đôi** | Ngược chiều quét, hoặc nhân nghịch đảo nhầm bên | Đổi dấu $\Delta t$ thử một lần: hết méo thì đúng là lỗi này |
+| Khử xong vẫn méo như cũ | Mọi tia đang dùng cùng một $t_i$, hoặc quên tính $\lambda_i$ | In $t_i$ của tia 0 và tia 359, phải cách nhau gần $T$ |
+| Khử hai lần | Node đã khử, nhưng `time_increment` của bản xuất ra khác 0 nên node sau khử tiếp | Bản xuất ra phải có `time_increment = 0` |
+| Đi thẳng thì tốt, xoay thì vẫn lệch | $L$ hoặc tốc độ góc của odometry sai | Sửa `/odom` trước ([mục 1.5](01_diff_drive_odometry.md#calibration)) |
+| Node báo thiếu odometry | Đòi tư thế ở cuối vòng khi mẫu `/odom` đó chưa tới | Đợi thêm một chu kỳ `/odom` rồi mới xử lý |
+
+### 3.5.8. Tự kiểm tra
+
+<details markdown="1">
+<summary markdown="span">1. Xe chạy thẳng 0.3 m/s, không xoay. Tia đầu và tia cuối lệch nhau bao nhiêu? Có phụ thuộc khoảng cách tới tường không?</summary>
+
+$0.3\cdot0.2083=62$ mm, giống nhau cho mọi khoảng cách, vì $\omega=0$ nên chỉ còn số hạng $v\,\Delta t$.
+</details>
+
+<details markdown="1">
+<summary markdown="span">2. Xe xoay 0.2 rad/s. Từ khoảng cách nào méo vượt một ô bản đồ 5 cm?</summary>
+
+$r=\frac{0.05}{\omega T}=\frac{0.05}{0.2\cdot0.2083}=1.2$ m. Xoay chậm một nửa thì ngưỡng xa gấp đôi.
+</details>
+
+<details markdown="1">
+<summary markdown="span">3. Đồng hồ ESP32 lệch 50 ms. Vòng quét sau khi khử có còn méo không? Còn sai gì?</summary>
+
+Nếu xe chạy đều thì không méo (Mệnh đề 4): mọi tia cùng lệch giờ như nhau nên hiệu thời gian vẫn đúng. Nhưng cả vòng quét bị đặt sai chỗ $\boldsymbol\xi\cdot50$ ms: ở 0.4 rad/s là 1.1°.
+</details>
+
+<details markdown="1">
+<summary markdown="span">4. Một người đi ngang trước xe trong lúc quét. Khử méo có đưa người đó về đúng chỗ không?</summary>
+
+Không. Công thức dựa vào việc vật đứng yên trong `odom`. Người vẫn bị đặt ở chỗ lúc tia chạm vào. Tường phía sau thì vẫn được sửa đúng.
+</details>
 
 ## 3.6. Đối chiếu với các repo
 

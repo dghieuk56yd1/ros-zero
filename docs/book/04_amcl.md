@@ -4,11 +4,12 @@
     - **Cần có trước**: mô hình chuyển động và covariance ([Bước 4](01_diff_drive_odometry.md)), vòng quét ([Bước 6](03_lidar_deskew.md)), xác suất cơ bản.
     - **Học xong làm được**: giải thích từng tham số AMCL của repo A, biết khi nào xe bị lạc và cách cứu.
     - **Nối sang bước sau**: bạn vừa đi trọn một robot thật, từ bánh xe tới bản đồ. Từ Bước 8, từng ý ở tầng này được làm lại ở dạng tổng quát.
+    - **Đọc lần đầu**: đọc mục 4.2, các phần *Tại sao cần và hình dung*, *Tự kiểm tra* trong 4.3, rồi 4.6.4 và 4.6.6. Chứng minh, bảng đo và mục 4.6 còn lại để lượt hai.
 
 Odometry ở chương 1 trôi dần, còn vòng quét ở chương 3 chỉ cho biết khoảng cách quanh xe. Chương này ghép hai nguồn đó với một bản đồ đã lưu để tìm vị trí thật của xe, bằng bộ lọc hạt (particle filter) mà Nav2 dùng: AMCL (Adaptive Monte Carlo Localization).
 
 !!! info "Mức kiểm chứng"
-    - **Đã chạy**: toàn bộ code và số liệu ([`ch04_amcl.py`](../scripts/ch04_amcl.py), 23 test trong [`test_ch04_amcl.py`](../scripts/test_ch04_amcl.py)).
+    - **Đã chạy**: toàn bộ code và số liệu ([`ch04_amcl.py`](../scripts/ch04_amcl.py), 23 test trong [`test_ch04_amcl.py`](../scripts/test_ch04_amcl.py)). Ví dụ hành lang và số trong phần tự kiểm tra: [`test_tier2_examples.py`](../scripts/test_tier2_examples.py).
     - **Đã chạy với `nav2_amcl` 1.1.20 thật** (gói Humble của RoboStack, không phải Ubuntu 22.04): 11 test so từng công thức với thư viện đã biên dịch qua [`ch04_nav2_amcl.cpp`](../scripts/ch04_nav2_amcl.cpp); một test chạy node `amcl` với đúng `nav2_params.yaml` của repo A trên robot giả lập [`ch04_fake_robot.py`](../scripts/ch04_fake_robot.py).
     - **Mô phỏng, không phải robot thật**: phòng 6 m x 4 m của chương 3, bản đồ hoàn hảo trừ khi ghi khác, nhiễu tầm đo 15 mm (giả định).
     - **Chưa chạy**: launch file của repo A, `map_server`, phần còn lại của Nav2, xe thật.
@@ -22,6 +23,13 @@ python3 -m pytest -q docs/scripts/test_ch04_amcl.py   # phần cần Nav2 tự b
 ## 4.1. Ký hiệu, frame và tham số
 
 Frame: `map` ($M$) → `odom` ($O$) → `base_footprint` ($B$) → `laser_frame` ($L$). $\mathbf T_{AB}$ đưa tọa độ từ $B$ sang $A$, như chương 3.
+
+??? note "Ôn nhanh: xác suất cần cho chương này"
+    - **Xác suất** là số từ 0 đến 1. Cộng mọi khả năng lại phải bằng 1.
+    - **$p(A\mid B)$** đọc là "xác suất của $A$ **khi đã biết** $B$". $p(\text{thấy cửa}\mid\text{đứng ở cửa})$ và $p(\text{đứng ở cửa}\mid\text{thấy cửa})$ là hai số khác nhau. Cảm biến cho số đầu, ta cần số sau.
+    - **Định lý Bayes** nối hai số đó: *niềm tin mới* tỉ lệ với *(khả năng thấy điều vừa thấy)* nhân *(niềm tin cũ)*. Nhân xong thì chia cho tổng để cộng lại bằng 1.
+    - **Mẫu, hạt**: thay vì viết công thức của một phân bố, ta rải nhiều điểm. Chỗ nào dày điểm là chỗ xác suất cao.
+    - **Độc lập**: biết cái này không giúp đoán cái kia. Khi đó xác suất cả hai cùng xảy ra bằng tích hai xác suất.
 
 | Ký hiệu | Ý nghĩa | Đơn vị |
 |---|---|---|
@@ -68,6 +76,33 @@ flowchart LR
 
 ## 4.2. Bài toán
 
+### 4.2.1. Tại sao cần
+
+Odometry trôi mãi không dừng: trong phép thử của chương, sau hai vòng phòng nó lệch 0.37 m và 21.6°. Gửi đích "đến cạnh bàn" thì xe đâm vào bàn.
+
+LiDAR nhìn thấy tường, nhưng một vòng quét chỉ nói "phía trước 2 m có tường". Trong phòng có hàng trăm chỗ mà phía trước 2 m có tường. Phải ghép cả hai với bản đồ, qua nhiều lần nhìn, mới biết mình ở đâu.
+
+### 4.2.2. Hình dung
+
+Bạn bị bịt mắt đưa vào một tòa nhà quen, rồi được mở mắt trong một hành lang. Bạn nghĩ ra vài chỗ **có thể** là chỗ này. Đi vài bước, nhìn thêm, chỗ nào không khớp thì loại. Sau một lúc chỉ còn một chỗ.
+
+AMCL làm y như vậy với vài nghìn "phỏng đoán". Mỗi phỏng đoán gọi là một **hạt**: một chiếc xe tưởng tượng đứng ở một chỗ, quay một hướng. Vòng lặp có ba nhịp:
+
+1. **Dời**: xe thật đi 10 cm thì mọi xe tưởng tượng cũng đi khoảng 10 cm.
+2. **Chấm điểm**: đặt vòng quét thật vào từng xe tưởng tượng. Điểm quét trùng tường trên bản đồ thì điểm cao.
+3. **Chọn lọc**: hạt điểm cao được nhân thêm bản sao, hạt điểm thấp biến mất.
+
+```mermaid
+flowchart LR
+    G["Nhiều phỏng đoán<br/>rải khắp nơi"] --> M["Dời theo<br/>odometry"]
+    M --> S["Chấm điểm:<br/>vòng quét có khớp<br/>bản đồ không?"]
+    S --> K["Giữ và nhân bản<br/>chỗ khớp"]
+    K --> M
+    K -.->|"sau vài lần"| O["Đám hạt gom<br/>quanh một chỗ"]
+```
+
+### 4.2.3. Vào và ra
+
 - **Vào**: bản đồ $\mathcal M$ cố định; $\mathbf T_{OB}(t)$ từ odometry; vòng quét $\mathbf z_t$; có thể có phỏng đoán ban đầu.
 - **Ra**: $\mathbf T_{MO}$, phần sửa sao cho $\mathbf T_{MO}\mathbf T_{OB}$ là tư thế thật của xe trên bản đồ.
 
@@ -83,13 +118,27 @@ Repo A chỉ cấu hình cho mức 1.
 
 ### 4.3.1. Từ bộ lọc Bayes đến bộ lọc hạt
 
+#### Tại sao cần
+
+Ba nhịp ở mục 4.2.2 nghe hợp lý, nhưng "chấm điểm" bao nhiêu là đúng? Định lý Bayes trả lời câu đó, và cho biết khi nào thì làm tắt được.
+
+#### Giải phẫu
+
 Giả sử $\mathbf x_t$ chỉ phụ thuộc $\mathbf x_{t-1},\mathbf u_t$, và $\mathbf z_t$ chỉ phụ thuộc $\mathbf x_t$ (giả thiết Markov, môi trường tĩnh). Định lý Bayes cho:
 
 $$
 \mathrm{bel}(\mathbf x_t)=\eta\,p(\mathbf z_t\mid\mathbf x_t,\mathcal M)\int p(\mathbf x_t\mid\mathbf u_t,\mathbf x_{t-1})\,\mathrm{bel}(\mathbf x_{t-1})\,d\mathbf x_{t-1}
 $$
 
-$\eta$ là hằng số chuẩn hóa. Tích phân này không có dạng đóng vì $p(\mathbf z_t\mid\mathbf x_t,\mathcal M)$ phụ thuộc hình dạng phòng. Bộ lọc hạt biểu diễn $\mathrm{bel}$ bằng $n$ mẫu.
+| Mảnh | Đọc bằng lời |
+|---|---|
+| $\mathrm{bel}(\mathbf x_{t-1})$ | Niềm tin cũ: xe ở từng chỗ với xác suất bao nhiêu |
+| $p(\mathbf x_t\mid\mathbf u_t,\mathbf x_{t-1})$ | Nếu lúc trước ở $\mathbf x_{t-1}$ và odometry báo $\mathbf u_t$, thì giờ ở $\mathbf x_t$ dễ tới mức nào |
+| $\int\dots d\mathbf x_{t-1}$ | Cộng qua **mọi** chỗ xuất phát có thể. Đây là nhịp **dời** |
+| $p(\mathbf z_t\mid\mathbf x_t,\mathcal M)$ | Nếu xe đúng là ở $\mathbf x_t$, thì thấy vòng quét này dễ tới mức nào. Đây là nhịp **chấm điểm** |
+| $\eta$ | Chia cho tổng, để mọi xác suất cộng lại bằng 1 |
+
+Tích phân này không có dạng đóng vì $p(\mathbf z_t\mid\mathbf x_t,\mathcal M)$ phụ thuộc hình dạng phòng. Bộ lọc hạt biểu diễn $\mathrm{bel}$ bằng $n$ mẫu.
 
 **Mệnh đề 1.** Nếu các hạt được dời bằng cách lấy mẫu $\mathbf x_t^{[m]}\sim p(\mathbf x_t\mid\mathbf u_t,\mathbf x_{t-1}^{[m]})$, thì trọng số đúng là $w^{[m]}\propto p(\mathbf z_t\mid\mathbf x_t^{[m]},\mathcal M)$.
 *Chứng minh.* Xét cả quỹ đạo. Phân bố cần lấy mẫu là
@@ -100,7 +149,54 @@ $$
 
 Sau resample ở bước trước, quỹ đạo của hạt theo phân bố $p(\mathbf x_{0:t-1}\mid\cdot)$; sau khi dời, theo tích của hai thừa số cuối. Trọng số là tỉ số giữa phân bố cần và phân bố đã dùng, bằng $\eta\,p(\mathbf z_t\mid\mathbf x_t)$. ∎
 
+Nói gọn: nhịp dời đã lo phần tích phân, nên điểm của hạt **chỉ** còn là "vòng quét khớp tới mức nào".
+
+#### Ví dụ số: lạc giữa ba cánh cửa giống nhau
+
+Hành lang vòng khép kín có 5 ô, cửa ở ô 0, 1 và 3. Cảm biến báo "thấy cửa" với xác suất 0.8 khi đứng ở cửa, 0.1 khi không. Xe không biết mình ở đâu. Để dễ tính, coi mỗi lần xe tiến đúng một ô; [mục 03.1.5](03_estimation_localization.md#0315-vi-du-so) có ví dụ mà bước tiến cũng không chắc chắn.
+
+| Bước | Ô 0 (cửa) | Ô 1 (cửa) | Ô 2 | Ô 3 (cửa) | Ô 4 |
+|---|---|---|---|---|---|
+| Lúc đầu | 0.200 | 0.200 | 0.200 | 0.200 | 0.200 |
+| Thấy cửa: nhân với | 0.8 | 0.8 | 0.1 | 0.8 | 0.1 |
+| Chia cho tổng 0.52 | 0.308 | 0.308 | 0.038 | 0.308 | 0.038 |
+| Tiến một ô: dời cả hàng sang phải | 0.038 | 0.308 | 0.308 | 0.038 | 0.308 |
+| Lại thấy cửa: nhân với | 0.8 | 0.8 | 0.1 | 0.8 | 0.1 |
+| Chia cho tổng 0.369 | 0.083 | **0.667** | 0.083 | 0.083 | 0.083 |
+
+Lần nhìn đầu không phân biệt nổi ba cửa. Nhưng chỉ có một chỗ mà **hai cửa nằm liền nhau**, nên lần nhìn thứ hai dồn niềm tin về ô 1. Một vòng quét mơ hồ không sao, miễn là xe di chuyển và nhìn tiếp.
+
+#### Tự kiểm tra
+
+<details markdown="1">
+<summary markdown="span">1. Xe tiến thêm một ô nữa và lần này không thấy cửa. Niềm tin ở ô 2 là bao nhiêu?</summary>
+
+Dời: $(0.083,\ 0.083,\ 0.667,\ 0.083,\ 0.083)$. Xác suất "không thấy cửa" là 0.2 ở ô có cửa, 0.9 ở ô không cửa. Nhân: $(0.017,\ 0.017,\ 0.600,\ 0.017,\ 0.075)$, tổng 0.725. Ô 2 được $\frac{0.600}{0.725}=0.83$. **Không thấy** cũng là thông tin.
+</details>
+
+<details markdown="1">
+<summary markdown="span">2. Nếu cảm biến báo "thấy cửa" với xác suất 0.5 ở mọi nơi thì sao?</summary>
+
+Mọi ô nhân với cùng một số, chia cho tổng thì về như cũ. Cảm biến không phân biệt được các chỗ thì không cho thông tin gì, dù đo bao nhiêu lần.
+</details>
+
 ### 4.3.2. Mô hình chuyển động
+
+#### Tại sao cần và hình dung
+
+Odometry báo tiến 10 cm. Thật ra xe có thể đã tiến 9.7 hay 10.4 cm. Nếu mọi hạt đều dời đúng 10 cm thì đám hạt không bao giờ chứa vị trí thật. Vì vậy **mỗi hạt dời một chút khác nhau**: cả đám nở ra, và trong đó có vài hạt trúng.
+
+Cho 500 người cùng nghe lệnh "đi 10 bước", mỗi người dừng ở một chỗ hơi khác. Mọi chuyển động nhỏ được tách thành ba động tác, mỗi động tác có sai số riêng:
+
+```mermaid
+flowchart LR
+    A["Xoay về hướng<br/>điểm đến: δ_r1"] --> B["Đi thẳng: δ_t"] --> C["Xoay về hướng<br/>cuối cùng: δ_r2"]
+    A -.- NA["± nhiễu"]
+    B -.- NB["± nhiễu"]
+    C -.- NC["± nhiễu"]
+```
+
+#### Giải phẫu
 
 Tách độ dịch của odometry từ $(\bar x,\bar y,\bar\theta)$ đến $(\bar x',\bar y',\bar\theta')$ thành quay, đi thẳng, quay:
 
@@ -130,6 +226,15 @@ y\leftarrow y+\hat\delta_t\sin(\theta+\hat\delta_{r1}),\quad
 \theta\leftarrow\theta+\hat\delta_{r1}+\hat\delta_{r2}
 $$
 
+Bốn hệ số trả lời bốn câu hỏi, càng lớn thì đám hạt càng nở nhanh:
+
+| Hệ số | Câu hỏi | Đơn vị |
+|---|---|---|
+| $\alpha_1$ | Xoay làm sai **góc** bao nhiêu? | không thứ nguyên |
+| $\alpha_2$ | Đi thẳng làm sai **góc** bao nhiêu? | rad²/m² |
+| $\alpha_3$ | Đi thẳng làm sai **quãng đường** bao nhiêu? | không thứ nguyên |
+| $\alpha_4$ | Xoay làm sai **quãng đường** bao nhiêu? | m²/rad² |
+
 **$\alpha$ là tỉ số phương sai, không phải tỉ số sai số.** $\alpha_3=0.2$ nghĩa là $\sigma_t=\sqrt{0.2}\,\delta_t=45\ \%$ quãng đường, không phải 20 %.
 
 **Nhiễu tích lũy phụ thuộc bước cập nhật.** Đi quãng $S$ theo $S/d$ bước độc lập, phương sai cộng dồn:
@@ -140,7 +245,37 @@ $$
 
 Tăng `update_min_d` cũng là tăng nhiễu. Sai số thật của odometry ở chương 1 thì ngược lại: sai bán kính $s$ % gây lệch $s$ % của $S$, không giảm nhờ trung bình. Vì vậy phải chọn $\alpha$ đủ lớn để đám hạt trùm được độ lệch hệ thống trong một bước.
 
+#### Tự kiểm tra
+
+<details markdown="1">
+<summary markdown="span">1. Repo A, xe xoay tại chỗ 0.15 rad (đúng ngưỡng cập nhật). Đám hạt nở ra bao nhiêu?</summary>
+
+$\delta_t=0$, $\delta_{r1}=0$, $\delta_{r2}=0.15$. Góc: $\sigma_{r2}=\sqrt{0.2}\cdot0.15=0.067$ rad $=3.8°$. Vị trí cũng nở: $\sigma_t=\sqrt{0.2\cdot0.15^2}=0.067$ m, dù odometry báo không đi đâu cả. Đó là việc của $\alpha_4$.
+</details>
+
+<details markdown="1">
+<summary markdown="span">2. Muốn sai số quãng đường mỗi bước bằng 10 % thì đặt alpha3 bao nhiêu?</summary>
+
+$\sqrt{\alpha_3}=0.1$ nên $\alpha_3=0.01$. Đặt 0.1 thì sai số là 32 %.
+</details>
+
 ### 4.3.3. Mô hình đo likelihood field
+
+#### Tại sao cần và hình dung
+
+Đây là nhịp chấm điểm. In vòng quét lên một tấm phim trong suốt rồi đặt tấm phim lên bản đồ, theo đúng vị trí và hướng của hạt. Chấm nào nằm trúng tường được điểm cao, càng xa tường càng ít điểm. Cộng điểm các chấm là điểm của hạt.
+
+Mỗi lần chấm phải làm cho vài trăm hạt, mỗi hạt 60 tia. Để nhanh, ta tính **trước một lần** khoảng cách từ mọi ô tới bức tường gần nhất, lúc chạy chỉ tra bảng.
+
+```mermaid
+flowchart LR
+    P["Điểm cuối tia<br/>trong LiDAR"] -->|"tư thế của hạt"| E["Điểm trên bản đồ"]
+    E -->|"tra bảng"| D["D: cách tường<br/>gần nhất bao xa"]
+    D -->|"đường cong chuông"| Q["q: điểm của tia"]
+    Q -->|"gộp 60 tia"| W["W: điểm của hạt"]
+```
+
+#### Giải phẫu
 
 Đặt điểm cuối của tia lên bản đồ theo tư thế của hạt, rồi tra khoảng cách tới vật cản gần nhất:
 
@@ -149,6 +284,8 @@ $$
 \boxed{q_i=z_{hit}\exp\Big(-\frac{D(\mathbf e_i)^2}{2\sigma_{hit}^2}\Big)+\frac{z_{rand}}{r_{max}}}
 $$
 
+- **Phần thứ nhất** là đường cong hình chuông: bằng $z_{hit}$ khi trúng tường ($D=0$), còn 61 % khi lệch $1\sigma_{hit}$, gần 0 khi lệch $3\sigma_{hit}$.
+- **Phần thứ hai** là mức sàn: tia nào cũng có thể trúng người, chân ghế hay đo sai. Nhờ mức sàn, một tia lạ không kéo điểm về 0.
 - $D$ được tính sẵn cho mọi ô, chặn trên ở `laser_likelihood_max_dist`. Điểm rơi ngoài bản đồ nhận giá trị chặn.
 - Tia dài từ $r_{max}$ trở lên bị bỏ, nên tia $+\infty$ của chương 3 không ảnh hưởng.
 - Chỉ dùng một tia trong mỗi $\big\lfloor\frac{N-1}{N_b-1}\big\rfloor$ tia. Với $N=360$, $N_b=60$ là 60 tia, cách nhau 6°.
@@ -174,7 +311,39 @@ Công thức bên trái đã được đối chiếu với thư viện biên d�
 
 $W$ phân biệt kém nên đám hạt luôn rộng, nhưng khó bị vật lạ đánh lừa. $W_\Pi$ ngược lại. Mục 4.6 đo cả hai mặt.
 
+#### Tự kiểm tra
+
+<details markdown="1">
+<summary markdown="span">1. Ba hạt: hạt A mọi tia trúng tường, hạt B mọi tia lệch 10 cm, hạt C mọi tia lệch 50 cm. Tính phần trọng số của mỗi hạt theo hai cách ghép.</summary>
+
+$q=0.5625,\ 0.5037,\ 0.0845$. Theo $W=1+60q^3$: $11.68,\ 8.67,\ 1.04$, tức **55 %, 41 %, 5 %**. Theo tích: **99.9 %, 0.1 %, gần 0 %**. Cách của Nav2 giữ lại cả hạt lệch 10 cm, cách tích gần như chỉ giữ A.
+</details>
+
+<details markdown="1">
+<summary markdown="span">2. Nếu đặt z_rand = 0 với cách ghép tích thì chuyện gì xảy ra khi có một người đứng trước xe?</summary>
+
+Tia trúng người kết thúc giữa phòng, $D$ lớn nên $q\approx0$ và tích của hạt **đúng** gần bằng 0. Một hạt sai mà các tia đó tình cờ rơi gần tường lại thắng áp đảo. $z_{rand}$ là phần dành cho những gì bản đồ không biết.
+</details>
+
 ### 4.3.4. Lấy mẫu lại và KLD-sampling {#resampling}
+
+#### Tại sao cần và hình dung
+
+Không chọn lọc thì sau vài lần, phần lớn hạt nằm ở chỗ vô lý và chỉ một hai hạt có trọng số đáng kể: tốn CPU cho những chiếc xe tưởng tượng chắc chắn sai. Resample là **bốc thăm có hoàn lại**, hạt điểm cao có nhiều vé hơn. Hạt tốt được bốc nhiều lần, hạt tệ không được bốc lần nào.
+
+Bao nhiêu hạt thì đủ? Đám hạt rải khắp phòng cần nhiều, đám hạt đã gom một chỗ cần ít. KLD-sampling đếm xem đám hạt **chiếm bao nhiêu ngăn**, rồi chọn số hạt theo đó.
+
+```mermaid
+flowchart TB
+    A["Bốc một hạt<br/>theo trọng số"] --> B{"Rơi vào<br/>ngăn mới?"}
+    B -->|"có"| K["k tăng 1<br/>cần thêm hạt: n(k) tăng"]
+    B -->|"không"| C{"Đã đủ<br/>n(k) hạt?"}
+    K --> C
+    C -->|"chưa"| A
+    C -->|"đủ"| D["Dừng"]
+```
+
+#### Giải phẫu
 
 Resample rút hạt mới từ đám hạt cũ, xác suất tỉ lệ với $w$. `nav2_amcl` rút từng hạt độc lập (multinomial).
 
@@ -200,7 +369,46 @@ $k$ chưa biết trước, nên AMCL vừa rút vừa đếm ngăn, dừng khi s
 
     Với repo A tham số này gần như vô hại: khi đang bám vị trí, $k$ nhỏ và `min_particles` quyết định.
 
+#### Tự kiểm tra
+
+<details markdown="1">
+<summary markdown="span">1. Đưa 10 hạt vào ví dụ hành lang ở mục 4.3.1, mỗi ô 2 hạt. Sau lần thấy cửa đầu tiên và một lần resample, trung bình mỗi ô còn mấy hạt?</summary>
+
+Trọng số mỗi hạt là 0.8 hoặc 0.1, tổng $6\cdot0.8+4\cdot0.1=5.2$. Ô có cửa: $10\cdot\frac{1.6}{5.2}=3.08$ hạt; ô không cửa: $10\cdot\frac{0.2}{5.2}=0.38$ hạt. Chia cho 10 ra đúng $0.308$ và $0.038$ của bảng Bayes. Đám hạt là **bản sao thô** của niềm tin.
+</details>
+
+<details markdown="1">
+<summary markdown="span">2. Vẫn 10 hạt đó. Có thể xảy ra việc không còn hạt nào ở ô đúng không?</summary>
+
+Có. Resample là bốc thăm nên có may rủi. Chạy 20 000 lần, 2.8 % số lần không còn hạt nào ở ô 1 sau hai lần thấy cửa, và khi đó bộ lọc không tự quay lại được. Nhiều hạt hơn thì hiếm gặp hơn: đó là lý do có `min_particles`.
+</details>
+
+<details markdown="1">
+<summary markdown="span">3. Đám hạt chiếm 20 ngăn. Công thức cần bao nhiêu hạt? Repo A giữ bao nhiêu?</summary>
+
+$n(20)=250$ với `pf_z` = 0.99. `min_particles` = 500 lớn hơn nên repo A giữ khoảng 500. Phải tới 43 ngăn thì công thức mới bắt đầu quyết định.
+</details>
+
 ### 4.3.5. Phục hồi khi mất vị trí
+
+#### Tại sao cần và hình dung
+
+Ai đó bê xe sang phòng khác. Mọi hạt vẫn ở phòng cũ, và resample chỉ sao chép những hạt **đang có**. Không hạt nào ở phòng mới thì mãi mãi không có.
+
+Dấu hiệu nhận biết: điểm trung bình của cả đám tụt đột ngột, vì vòng quét không còn khớp ở đâu. Cách chữa: rải thêm vài hạt ngẫu nhiên khắp bản đồ, mong một hạt rơi trúng chỗ.
+
+```mermaid
+flowchart LR
+    OK["Bám đúng<br/>điểm trung bình cao"] -->|"xe bị<br/>nhấc đi"| LOST["Mất vị trí<br/>điểm trung bình tụt"]
+    LOST --> Q{"Recovery<br/>bật?"}
+    Q -->|"không (repo A)"| STUCK["Kẹt ở chỗ sai"]
+    Q -->|"có"| INJ["Rải thêm hạt<br/>khắp bản đồ"]
+    INJ --> HIT{"Có hạt<br/>rơi trúng?"}
+    HIT -->|"có"| BACK["Đám hạt gom lại<br/>chỗ đúng"]
+    HIT -->|"chưa"| INJ
+```
+
+#### Giải phẫu
 
 Resample không sinh ra hạt ở chỗ mới. AMCL theo dõi trung bình trọng số $\bar w$ bằng hai bộ lọc nhanh, chậm và bơm hạt ngẫu nhiên khi trung bình nhanh tụt xuống:
 
@@ -215,7 +423,38 @@ $$
 
 Vì KLD làm $n$ thay đổi, $\bar w$ thay đổi theo dù bản đồ khớp như cũ. Khi vừa bơm hạt ngẫu nhiên, $n$ tăng và cả hai trung bình bị xóa về 0. Lần sau $w_s$ khởi động ở mức thấp, rồi $n$ giảm làm $w_f$ tăng, nên $p_{rand}=0$ và việc bơm dừng lại. Đã đo trực tiếp trên thư viện: $\bar w\propto1/n$, hai trung bình bị xóa sau khi bơm, và không bơm khi $w_f>w_s$.
 
+#### Tự kiểm tra
+
+<details markdown="1">
+<summary markdown="span">1. w_s = 0.50, w_f = 0.40. Bao nhiêu phần trăm hạt mới được rải ngẫu nhiên?</summary>
+
+$p_{rand}=1-\frac{0.40}{0.50}=20\ \%$. Nếu $w_f$ lên lại bằng hoặc hơn $w_s$ thì $p_{rand}=0$.
+</details>
+
+<details markdown="1">
+<summary markdown="span">2. Vì sao cần hai trung bình, nhanh và chậm, thay vì so với một ngưỡng cố định?</summary>
+
+Điểm trung bình phụ thuộc phòng, số tia, độ chính xác bản đồ. Ngưỡng đúng cho phòng này sai cho phòng khác. Trung bình chậm nhớ "bình thường ở đây là bao nhiêu", trung bình nhanh nói "ngay lúc này là bao nhiêu". So hai số đó thì không cần chọn ngưỡng.
+</details>
+
 ### 4.3.6. Từ đám hạt đến `map → odom`
+
+#### Tại sao cần và hình dung
+
+Nav2 cần **một** vị trí, không cần 2000. Và vị trí đó phải tới Nav2 qua TF, trong khi TF `odom` → `base_footprint` đã do odometry giữ (một frame chỉ được có một cha, [mục 01.6](01_architecture_dds_tf2.md#tf2)).
+
+Vì vậy AMCL không nói "xe ở đâu". Nó nói "**cả tấm bản đồ của odometry phải dời và xoay bao nhiêu** cho khớp bản đồ thật". Giống lát một tấm kính có vẽ đường đi của xe lên bản đồ giấy: odometry vẽ tiếp trên kính, AMCL chỉ chỉnh tấm kính.
+
+```mermaid
+flowchart LR
+    A["Đám hạt"] --> B["Gom cụm<br/>chọn cụm nặng nhất"]
+    B --> C["T_MB: xe trên bản đồ"]
+    O["T_OB: xe theo odometry<br/>cùng thời điểm"] --> D["T_MO = T_MB · T_OB đảo"]
+    C --> D
+    D -->|"TF map → odom"| N["Nav2"]
+```
+
+#### Giải phẫu
 
 Lấy trung bình cả đám là sai khi có hai cụm: kết quả rơi vào giữa. AMCL gom các ngăn kề nhau thành cụm, chọn cụm nặng nhất rồi lấy trung bình, góc tính bằng trung bình vòng tròn:
 
@@ -228,6 +467,26 @@ $$
 - TF được phát với mốc giờ $t+$`transform_tolerance`, tức repo A cho phép dùng phần sửa cũ thêm 0.5 s.
 - Giữa hai lần cập nhật, $\mathbf T_{MO}$ giữ nguyên và odometry lo phần chuyển động.
 - Covariance trong `/amcl_pose` là của **toàn bộ** đám hạt, không phải của cụm được chọn. Đã đối chiếu message của node thật.
+
+#### Tự kiểm tra
+
+<details markdown="1">
+<summary markdown="span">1. 60 % hạt quanh x = 1 m, 40 % quanh x = 5 m. Trung bình cả đám là bao nhiêu? AMCL báo gì?</summary>
+
+Trung bình cả đám là 2.6 m, nơi không có hạt nào. AMCL chọn cụm nặng hơn và báo $x\approx1$ m.
+</details>
+
+<details markdown="1">
+<summary markdown="span">2. Ba hạt có hướng 179°, −179° và 177°. Hướng trung bình là bao nhiêu?</summary>
+
+179°. Trung bình cộng thông thường ra 59°, sai hẳn, vì 179° và −179° thật ra chỉ cách nhau 2°. Cộng sin, cộng cos rồi lấy $\operatorname{atan2}$ thì đúng.
+</details>
+
+<details markdown="1">
+<summary markdown="span">3. Odometry báo (2, 1, 0°), AMCL ước lượng (3, 1, 90°). map → odom là gì? Sau đó odometry báo xe tới (2.5, 1, 0°) thì xe ở đâu trên bản đồ?</summary>
+
+Góc là 90°. Vị trí: $(3,1)-\mathbf R(90°)(2,1)=(3,1)-(-1,2)=(4,-1)$. Khi odometry báo $(2.5,1)$: $(4,-1)+\mathbf R(90°)(2.5,1)=(4,-1)+(-1,2.5)=(3,\ 1.5)$. Odometry tiến theo $x$ nhưng trên bản đồ xe tiến theo $y$, đúng vì mũi xe đang hướng 90°.
+</details>
 
 ## 4.4. Mã giả
 
@@ -429,6 +688,17 @@ Node thật với 2000 hạt, một lần chạy: đúng chỗ sau 5.7 s. Lần 
 - **Hướng quanh ±180°.** Ngăn histogram không nối $+\pi$ với $-\pi$. Sau khi định vị toàn cục, đám hạt quanh hướng đó bị tách thành hai cụm và chỉ một nửa được lấy trung bình. Thư viện thật cho hướng lệch 4.5° khi đám hạt rộng 5.7°.
 
 - **Không có odometry.** Đứng yên theo `/odom` thì AMCL không bao giờ cập nhật. Repo A xử lý đúng: `encoders:=false` thì dùng slam_toolbox thay AMCL.
+
+### 4.6.6. Bẫy hay gặp
+
+| Triệu chứng | Nguyên nhân hay gặp | Cách kiểm tra, cách sửa |
+|---|---|---|
+| Không có TF `map` → `odom` | AMCL chưa `active`, chưa nhận `/map`, hoặc chưa có vị trí ban đầu | `ros2 lifecycle get /amcl`, rồi `ros2 topic echo /map --qos-durability transient_local --once` |
+| Bấm **2D Pose Estimate** xong vẫn lệch mãi | Xe đứng yên. Sau lần đầu, AMCL chỉ cập nhật khi odometry dời quá ngưỡng | Lái một đoạn, có cả xoay |
+| Đám hạt gom gọn nhưng xe đi sai | Hội tụ vào chỗ sai | Nhìn `/scan` có trùng tường không, đừng chỉ nhìn đám hạt |
+| Xe đang chạy bỗng nhảy vài cm trên bản đồ | Bình thường: `map` → `odom` vừa được sửa | Chỉ lo khi nhảy lớn hoặc nhảy liên tục |
+| Giảm `alpha` cho "chính xác" thì xe lạc | Đám hạt quá hẹp, không trùm được độ lệch của odometry | Hiệu chỉnh $r$, $L$ trước ([mục 1.5](01_diff_drive_odometry.md#calibration)), rồi mới giảm từ từ |
+| Tăng `max_particles` mà không khác gì | Khi đang bám, `min_particles` mới quyết định | Tăng `min_particles` |
 
 ## 4.7. Ví dụ tính số
 
