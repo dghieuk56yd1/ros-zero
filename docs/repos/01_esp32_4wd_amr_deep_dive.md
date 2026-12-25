@@ -1,4 +1,9 @@
-# Repo 1. `esp32-4wd-amr-ros2-humble`
+# Repo 1. Xe AMR dùng ESP32 (`esp32-4wd-amr-ros2-humble`)
+
+!!! abstract "Bước 17/21 · Tầng 5: Ba robot thật"
+    - **Cần có trước**: trọn tầng 2, thêm costmap ([mục 05.1](../book/05_planning_control.md#costmap)) và micro-ROS ([mục 06.6](../book/06_perception_microros.md#micro-ros)).
+    - **Học xong làm được**: chỉ ra lỗi thật trong firmware và cấu hình Nav2, biết sửa cái nào trước.
+    - **Nối sang bước sau**: một xe đã rõ. Bước 18 hỏi: bốn mươi xe thì sao?
 
 Tên repo có chữ "4wd", nhưng code mô tả một xe **2 bánh chủ động và 1 bánh mắt trâu**. Mọi kết luận dưới đây lấy theo code. Lỗi đáng sửa trước nhất cũng không nằm ở PID hay Nav2: firmware đổi vận tốc đặt tức thì, bánh trượt, và encoder không thể biết điều đó.
 
@@ -29,7 +34,7 @@ python3 -m pytest -q docs/scripts/test_repo_a_drive_lab.py docs/scripts/test_ben
 
 **Tại sao cần.** Muốn biết một lệnh dừng mất bao lâu tới bánh xe, phải biết nó đi qua bao nhiêu tiến trình. Sơ đồ dưới dựng từ launch và firmware, không lấy từ README.
 
-**Mental model.** Có hai máy tính nối nhau bằng Wi-Fi. ESP32 giữ mọi việc **không được phép chờ mạng**: PID, đếm encoder, failsafe. Laptop giữ mọi việc **nặng**: SLAM, AMCL, Nav2.
+**Hình dung.** Có hai máy tính nối nhau bằng Wi-Fi. ESP32 giữ mọi việc **không được phép chờ mạng**: PID, đếm encoder, failsafe. Laptop giữ mọi việc **nặng**: SLAM, AMCL, Nav2.
 
 ```mermaid
 flowchart TB
@@ -148,7 +153,7 @@ Nên $k$ luôn bằng 1. Động cơ tự bão hòa, mỗi bánh một kiểu, v
 
 **Tại sao cần.** Cả hai encoder chạy một kênh (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:14-15`). Một kênh chỉ cho biết **bao nhiêu** cạnh, không cho biết **chiều nào**. Code phải đoán chiều.
 
-**Mental model.** Bạn nhắm mắt đếm bước chân của người khác và tin rằng họ đi theo hướng bạn vừa bảo. Khi bạn đổi lệnh, họ còn trượt thêm vài bước theo hướng cũ, và bạn đếm nhầm dấu mấy bước đó.
+**Hình dung.** Bạn nhắm mắt đếm bước chân của người khác và tin rằng họ đi theo hướng bạn vừa bảo. Khi bạn đổi lệnh, họ còn trượt thêm vài bước theo hướng cũ, và bạn đếm nhầm dấu mấy bước đó.
 
 **Giải phẫu.** Với $n_k$ là số cạnh trong chu kỳ $k$ và $s_k=\operatorname{sign}$ của lệnh, code tính $\Delta\hat\varphi_k=s_{k-1}\,n_k\,q$, $q=2\pi/400$ rad. Quãng đường thật là $\Delta\varphi_k=\operatorname{sign}(\dot\varphi)\,n_k\,q$. Khi lệnh đổi dấu lúc bánh còn quay, sai lệch tích lũy là **hai lần** quãng trượt tới:
 
@@ -180,7 +185,7 @@ Chín mm mỗi lần đảo chiều là nhỏ. Hậu quả nặng hơn là hai c
 
 **Tại sao cần.** PID, feedforward và windup đã mổ xẻ ở [chương 2](../book/02_wheel_speed_pid.md#windup): bánh kẹt 0.8 s gây chạy lố 73 mm, sửa xong còn 27 mm. Phần chưa ai nói tới là **không có bước giới hạn gia tốc** giữa `/cmd_vel` và PID (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:154-162`).
 
-**Mental model.** Bánh xe truyền lực xuống sàn qua ma sát. Đạp ga quá mạnh trên sàn trơn, bánh quay nhưng xe không theo kịp. Encoder gắn ở bánh nên nó tin là xe đã đi.
+**Hình dung.** Bánh xe truyền lực xuống sàn qua ma sát. Đạp ga quá mạnh trên sàn trơn, bánh quay nhưng xe không theo kịp. Encoder gắn ở bánh nên nó tin là xe đã đi.
 
 **Giải phẫu.** Lực kéo tối đa là $\mu N_d$, với $N_d$ là tải đè lên hai bánh chủ động. Trọng tâm cách trục bánh $x_c$, bánh mắt trâu cách trục $x_k=0.18$ m, cân bằng mô-men quanh bánh mắt trâu cho
 
@@ -370,7 +375,7 @@ Trễ 0.2 s chỉ ăn 17° pha. **Kết luận**: tăng `controller_frequency` k
 $a=2$ s⁻¹, $\omega_c=4.39$ rad/s, dự trữ $1.143/4.39=0.26$ s. Trễ 0.2 s cộng động cơ 0.08 s là vượt.
 </details>
 
-## R1.4. Rà soát lỗi tiềm ẩn, bottleneck và edge cases {#faults}
+## R1.4. Lỗi tiềm ẩn, nút thắt và trường hợp biên {#faults}
 
 Xếp theo mức ưu tiên sửa. "Đo" ghi cách biết lỗi đang xảy ra trên xe thật.
 
@@ -494,7 +499,7 @@ $$
 (1) Giới hạn gia tốc, vì nó loại nguồn sai số mà không cảm biến nào hiện có phát hiện được. (2) Bật kênh B của encoder: chân đã khai sẵn trong `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/pinout.h:16,18`, chỉ cần dây đã nối và đổi hai hằng số, từ đó phát hiện được đấu ngược dây. (3) Hiệu chuẩn $r$ và $L$: làm **sau** hai việc kia, vì hiệu chuẩn khi bánh còn trượt sẽ nhét lỗi trượt vào $L$.
 </details>
 
-## R1.6. Giao thức đo lường và benchmark {#benchmark}
+## R1.6. Giao thức đo và so sánh {#benchmark}
 
 **Tại sao cần.** "Chạy mượt hơn" không so sánh được. Mỗi lần nâng cấp phải có một con số, cùng một bài chạy, đủ số lần lặp.
 

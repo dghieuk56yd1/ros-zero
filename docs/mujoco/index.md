@@ -1,6 +1,6 @@
-# MuJoCo
+# Mô phỏng bằng MuJoCo
 
-Từ file URDF của robot tới mô phỏng đủ tin để chỉnh thuật toán trước khi đụng vào phần cứng. Đọc theo thứ tự.
+Trang mục lục của **tầng 4** (Bước 13 đến 16). Từ file URDF của robot tới mô phỏng đủ tin để chỉnh thuật toán trước khi đụng vào phần cứng. Đọc theo thứ tự.
 
 ```mermaid
 flowchart LR
@@ -10,10 +10,10 @@ flowchart LR
 
 | Trang | Trả lời câu hỏi | Script |
 |---|---|---|
-| [01. Mô hình MJCF và chuyển URDF](01_mjcf_modeling_urdf2mjcf.md) | Mỗi thẻ XML nghĩa là gì? Vì sao URDF nạp vào thì sai? | [`mujoco_urdf2mjcf.py`](../scripts/mujoco_urdf2mjcf.py), [`mujoco_robots.py`](../scripts/mujoco_robots.py) |
-| [02. Tiếp xúc, tích phân, bộ giải](02_physics_contacts_solvers.md) | Vì sao vật trôi khỏi tay kẹp? Bánh Mecanum mô phỏng thế nào? | [`mujoco_contact_lab.py`](../scripts/mujoco_contact_lab.py) |
-| [03. Python, C++ và cầu nối ROS 2](03_python_cpp_ros2_bridge.md) | Làm sao để Nav2, RViz tưởng đây là robot thật? | [`mujoco_ros2_bridge_template.py`](../scripts/mujoco_ros2_bridge_template.py), [`mujoco_api_lab.py`](../scripts/mujoco_api_lab.py) |
-| [04. Từ mô phỏng ra robot thật](04_sim_to_real_sysid.md) | Các con số lấy ở đâu ra? Khi nào tin được mô phỏng? | [`mujoco_sysid.py`](../scripts/mujoco_sysid.py) |
+| [Bước 13. Mô hình MJCF từ URDF (01)](01_mjcf_modeling_urdf2mjcf.md) | Mỗi thẻ XML nghĩa là gì? Vì sao URDF nạp vào thì sai? | [`mujoco_urdf2mjcf.py`](../scripts/mujoco_urdf2mjcf.py), [`mujoco_robots.py`](../scripts/mujoco_robots.py) |
+| [Bước 14. Tiếp xúc và bộ giải (02)](02_physics_contacts_solvers.md) | Vì sao vật trôi khỏi tay kẹp? Bánh Mecanum mô phỏng thế nào? | [`mujoco_contact_lab.py`](../scripts/mujoco_contact_lab.py) |
+| [Bước 15. Cầu nối ROS 2 (03)](03_python_cpp_ros2_bridge.md) | Làm sao để Nav2, RViz tưởng đây là robot thật? | [`mujoco_ros2_bridge_template.py`](../scripts/mujoco_ros2_bridge_template.py), [`mujoco_api_lab.py`](../scripts/mujoco_api_lab.py) |
+| [Bước 16. Từ mô phỏng ra robot thật (04)](04_sim_to_real_sysid.md) | Các con số lấy ở đâu ra? Khi nào tin được mô phỏng? | [`mujoco_sysid.py`](../scripts/mujoco_sysid.py) |
 
 **Mô hình của ba robot.** Chỉ `sorting-robot-sim` (repo B) có sẵn MJCF. Mô hình cho repo A và repo C do `mujoco_robots.py` dựng từ URDF gốc của chúng: `[Đề xuất mới - chưa có trong repo gốc]`.
 

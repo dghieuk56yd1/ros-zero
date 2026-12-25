@@ -1,4 +1,9 @@
-# Repo 3. `esp32-eye-in-hand-arm-ros2-humble`
+# Repo 3. Tay máy có camera ở cổ tay (`esp32-eye-in-hand-arm-ros2-humble`)
+
+!!! abstract "Bước 19/21 · Tầng 5: Ba robot thật"
+    - **Cần có trước**: động học tay máy ([Bước 8](../book/02_kinematics_dynamics.md)), camera và IBVS ([Bước 12](../book/06_perception_microros.md)).
+    - **Học xong làm được**: đi theo một điểm ảnh từ camera tới góc servo và tính sai số từng khâu.
+    - **Nối sang bước sau**: đã biết điểm yếu của cả ba robot. Tầng 6 lấy chiếc xe ở Bước 17 ra nâng cấp.
 
 Tay 5 trục servo hobby, camera USB gắn ở cổ tay, YOLO tìm vật, IBVS kéo vật về đúng pixel rồi hạ xuống gắp. Robot thật đã gắp được chai nằm (nhật ký của tác giả), dù file URDF đặt camera lệch cỡ 3 cm và tiêu cự trong repo sai 21 %. Trang này giải thích **vì sao nó vẫn chạy**, chỗ nào sai số tự triệt tiêu, và chỗ nào không.
 
@@ -171,7 +176,7 @@ $f$ sai 21 % chỉ làm độ sâu sai 1 %, vì camera nhìn gần thẳng xuố
 
 ### R3.2.3. Luật điều khiển IBVS {#ibvs}
 
-**Mental model.** Nhìn vật lệch phải thì đẩy camera sang phải cho tới khi vật về đúng chỗ. Ma trận tương tác nói "camera nhích thế này thì pixel chạy thế kia", Jacobian nói "khớp quay thế này thì camera nhích thế kia". Nhân lại rồi đảo ngược.
+**Hình dung.** Nhìn vật lệch phải thì đẩy camera sang phải cho tới khi vật về đúng chỗ. Ma trận tương tác nói "camera nhích thế này thì pixel chạy thế kia", Jacobian nói "khớp quay thế này thì camera nhích thế kia". Nhân lại rồi đảo ngược.
 
 **Giải phẫu**, đúng như `_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs.py:51-72`:
 
@@ -212,7 +217,7 @@ $\sigma_3$ nhỏ vì hàng $Z$ có đơn vị mét còn hai hàng kia không đ�
 
 **Tại sao cần.** Tác giả đo thấy tay chạy chậm khoảng 4 lần so với lệnh, ghi đúng nguyên nhân là "Servo lọc và đọc lại bước của chính nó", rồi chữa bằng `jog_scale: 3.5` (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:11`). Chú thích đó chưa cho biết con số 4 từ đâu ra. Không tính được thì không biết khi nào nó đổi.
 
-**Mental model.** Mỗi 34 ms, Servo hỏi "tay đang ở đâu", cộng một bước nhỏ rồi ra lệnh. Câu trả lời tới trễ nên luôn là vị trí cũ. Bước tiếp theo vì vậy đè lên một phần bước trước.
+**Hình dung.** Mỗi 34 ms, Servo hỏi "tay đang ở đâu", cộng một bước nhỏ rồi ra lệnh. Câu trả lời tới trễ nên luôn là vị trí cũ. Bước tiếp theo vì vậy đè lên một phần bước trước.
 
 **Giải phẫu.** Trong mã Humble, `internalServoUpdate` bắt đầu mỗi chu kỳ từ **trạng thái đo được**, cộng $\delta=\dot q\,T_s$, rồi cho qua bộ lọc Butterworth bậc nhất hệ số $c=1.5$:
 
@@ -359,7 +364,7 @@ Tự tính FK thay vì hỏi TF tránh được lỗi `ExtrapolationException`, 
 Pixel ứng với pose camera **lúc chụp**. Phải lấy $\mathbf q$ tại thời điểm đó để dựng điểm trên bàn, rồi chiếu điểm ấy về camera hiện tại. Biết trễ 200 ms mà không có $\mathbf q(t-0.2)$ thì không làm được bước đầu. Trong ROS 2, việc này là `lookup_transform("base_link", "camera_optical_frame", msg.header.stamp)`.
 </details>
 
-## R3.4. Rà soát lỗi tiềm ẩn, bottleneck và edge cases {#faults}
+## R3.4. Lỗi tiềm ẩn, nút thắt và trường hợp biên {#faults}
 
 | # | Lỗi | Vị trí | Hậu quả | Loại |
 |---|---|---|---|---|
@@ -461,7 +466,7 @@ PWM trước. Hand-eye lấy $\mathbf A$ từ góc ra lệnh, nấc 1.76° làm 
 Vọt lố 30 %. Vòng kín vẫn hội tụ nhưng vật có thể ra khỏi khung hình lúc camera đang ở thấp, và trạng thái máy quay về SEARCH_GOTO.
 </details>
 
-## R3.6. Giao thức đo lường và benchmark {#benchmark}
+## R3.6. Giao thức đo và so sánh {#benchmark}
 
 **Tại sao cần.** Repo chưa có con số tỉ lệ gắp nào. Không có mốc thì không biết một bản sửa làm tốt lên hay chỉ đổi sang một kiểu trượt khác.
 

@@ -1,4 +1,9 @@
-# 01. Linux và Ubuntu từ số 0
+# Linux và Ubuntu từ số 0
+
+!!! abstract "Bước 1/21 · Tầng 1: Công cụ và nền ROS 2"
+    - **Cần có trước**: một máy Ubuntu 22.04, không cần biết gì thêm.
+    - **Học xong làm được**: tự tìm ra vì sao cổng USB không mở được, hai máy không thấy nhau, node cũ chưa chết.
+    - **Nối sang bước sau**: mọi lệnh `ros2` chạy trong terminal này. Nhiều lỗi trông như lỗi ROS 2 thật ra là lỗi Linux.
 
 Robot không chạy được thường không phải do thuật toán. Cổng USB đổi tên, thiếu quyền, tường lửa chặn, node cũ chưa chết, biến môi trường sai: tất cả nằm ở Linux. Trang này đi từ cây thư mục đến script khởi động cả robot, trên **Ubuntu 22.04 LTS**.
 
@@ -21,7 +26,7 @@ Robot không chạy được thường không phải do thuật toán. Cổng US
 |---|---|
 | [Kiến trúc, mục 01.1](book/01_architecture_dds_tf2.md#rmw) | Công thức cổng UDP của DDS, multicast, xác suất mất message |
 | [micro-ROS, mục 06.6](book/06_perception_microros.md#micro-ros) | Băng thông serial, khung truyền XRCE |
-| [02. ROS 2 CLI](02_ros2_cli_from_zero.md) | Mọi lệnh `ros2`, `colcon`, file XML cho DDS |
+| [Dòng lệnh ROS 2](02_ros2_cli_from_zero.md) | Mọi lệnh `ros2`, `colcon`, file XML cho DDS |
 
 **Cách đọc một lệnh.** Mọi lệnh có cùng khung:
 
@@ -45,7 +50,7 @@ Quên cờ thì gõ `lệnh --help`, `man lệnh` (thoát bằng `q`), hoặc `h
 
 Bạn build xong, gõ `ros2 run` và nhận `Package '...' not found`. File vẫn ở trên đĩa. Shell chỉ không biết tìm ở đâu. Hầu hết lỗi "không tìm thấy" là lỗi **đường dẫn** hoặc **biến môi trường**.
 
-### L1.2. Mental model
+### L1.2. Hình dung
 
 Linux có **một** cây duy nhất, gốc là `/`. USB, ổ đĩa, thậm chí cổng serial đều là một nhánh trong cây đó. Mỗi tiến trình mang theo hai thứ: thư mục đang đứng và một **túi biến môi trường**. Tiến trình con nhận **bản sao** của cái túi, nên con sửa thì cha không thấy.
 
@@ -254,7 +259,7 @@ Thường là `/usr/bin/colcon`, một script Python. Lệnh `file` đọc nội
 
 `Permission denied: '/dev/ttyUSB0'` là lỗi đầu tiên của gần như mọi người làm robot. Cách "sửa" phổ biến là `sudo` hoặc `chmod 777`, và nó tạo ra lỗi khó hơn: file trong workspace thuộc về `root`, lần build sau không ghi được.
 
-### L2.2. Mental model
+### L2.2. Hình dung
 
 Mỗi file mang một **ổ khóa ba tầng**: chủ, nhóm, người khác. Kernel hỏi theo thứ tự và **dừng ở tầng đầu tiên khớp**.
 
@@ -502,7 +507,7 @@ Có hai chỗ, cùng giá trị 0.13 m: `_references/esp32-4wd-amr-ros2-humble/r
 
 Bạn tắt `ros2 launch`, chạy lại, và RViz giật giữa hai vị trí. Lý do: node cũ vẫn sống. Hai node cùng tên cùng phát một topic. Muốn hết phải biết **tìm** tiến trình, **gửi tín hiệu** đúng cách, và **chạy nền** mà không tạo ra tiến trình mồ côi.
 
-### L3.2. Mental model
+### L3.2. Hình dung
 
 Tiến trình là một cây. `ros2 launch` là cha, các node là con. Terminal đóng thì cả nhóm nhận `SIGHUP`. `systemd` là tổ tiên, mang PID 1.
 
@@ -744,7 +749,7 @@ $250/800\approx31\,\%$ máy. Ít nhất 3 thread, vì một thread không vượ
 
 ESP32 hôm nay là `/dev/ttyUSB0`, rút cắm lại thành `/dev/ttyUSB1`. Đây là dòng đầu tiên trong bảng lỗi của repo C (`_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md:170`). Robot có hai thiết bị serial thì thứ tự khi khởi động là ngẫu nhiên, và driver LiDAR có thể mở nhầm cổng của ESP32.
 
-### L4.2. Mental model
+### L4.2. Hình dung
 
 Số `0`, `1` chỉ là **thứ tự cắm**. Muốn tên cố định phải dựa vào thứ không đổi: mã nhà sản xuất, số serial của chip, hoặc **ổ cắm vật lý**.
 
@@ -874,7 +879,7 @@ Khối đầu có `KERNEL=="ttyS0"` và `ATTR{...}`: chính thiết bị. Các k
 
 Robot repo A chạy Wi-Fi: ESP32 gửi UDP tới cổng 8888 và 8889 của laptop. Hai máy cùng ROS 2 tìm nhau bằng multicast. Khi "không thấy topic", phải trả lời theo đúng thứ tự: có mạng không, có tới nơi không, cổng có mở không, multicast có qua không.
 
-### L5.2. Mental model
+### L5.2. Hình dung
 
 ```mermaid
 flowchart TB
@@ -1048,7 +1053,7 @@ Gói đã tới card mạng nên Wi-Fi và địa chỉ đúng. `tcpdump` đọc
 
 Mở 5 terminal, `source` 5 lần, chạy 5 lệnh, quên một cái. Script giải quyết việc đó, nhưng script viết ẩu còn tệ hơn: lệnh giữa hỏng mà vẫn chạy tiếp, hoặc tắt script nhưng node vẫn sống.
 
-### L6.2. Mental model
+### L6.2. Hình dung
 
 ```mermaid
 flowchart LR
@@ -1227,7 +1232,7 @@ Vì sao là 232: công thức cổng ở [mục 01.1](book/01_architecture_dds_t
 
 **Bài tổng hợp.** Không cần robot. Làm lần lượt, tự kiểm tra bằng output.
 
-1. Build workspace của repo A theo [tài liệu 02](02_ros2_cli_from_zero.md#workspace).
+1. Build workspace của repo A theo [trang Dòng lệnh ROS 2](02_ros2_cli_from_zero.md#workspace).
 2. Chạy `docs/scripts/run_robot.sh` trong `tmux`. Rời phiên.
 3. Tìm PID của `lidar_bridge` và cổng UDP nó đang nghe.
 4. Gửi `SIGKILL` cho riêng `lidar_bridge`. Giải thích vì sao `run_robot.sh` **không** dừng.

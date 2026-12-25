@@ -1,5 +1,10 @@
 # Chương 3. LiDAR và khử méo do chuyển động
 
+!!! abstract "Bước 6/21 · Tầng 2: Chiếc xe đầu tiên"
+    - **Cần có trước**: vị trí xe theo thời gian ([Bước 4](01_diff_drive_odometry.md)), TF theo thời gian ([mục 01.6](01_architecture_dds_tf2.md#tf2)).
+    - **Học xong làm được**: biến byte từ LiDAR thành `LaserScan` đúng mốc giờ, và nắn lại vòng quét bị méo khi xe chạy.
+    - **Nối sang bước sau**: đã có odometry và vòng quét. Bước 7 ghép hai thứ đó với một bản đồ.
+
 Chương 1 và 2 cho tư thế xe và tốc độ bánh. Chương này đi theo dữ liệu LiDAR của repo A từ byte trên UART đến `sensor_msgs/LaserScan`, rồi sửa hai lỗi về thời gian: mốc giờ của vòng quét và méo do xe di chuyển trong lúc quét (motion distortion).
 
 !!! info "Mức kiểm chứng"
@@ -104,7 +109,7 @@ $$
 \frac1T\le\frac{115200}{19800}=5.82\ \text{Hz}
 $$
 
-### 3.2.3. Pseudocode
+### 3.2.3. Mã giả
 
 ```text
 function PUSH(byte):
@@ -191,7 +196,7 @@ $$
 
 **Độ thưa của tia.** Hai tia liền nhau trên mặt vuông góc với tia cách nhau $r\,\Delta\varphi$ với $\Delta\varphi=2\pi/N$. Khoảng cách này vượt một ô bản đồ cạnh $h$ khi $r>h/\Delta\varphi$. Với $h=0.05$ m (`_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml:22`) và $N=360$, đó là $r>2.86$ m.
 
-### 3.3.3. Pseudocode
+### 3.3.3. Mã giả
 
 ```text
 function FEED(frame, t):
@@ -274,7 +279,7 @@ $$
 
 Giá trị nhỏ nhất ở $c=\frac12$. Hệ số RMS là $T/\sqrt3$ nếu stamp ở đầu vòng, $T/\sqrt{12}$ nếu ở **giữa vòng**: giảm một nửa. Ngoài ra, stamp ở đầu vòng làm cả vòng quét trông như bị xoay $-\omega T/2$, stamp ở cuối vòng xoay $+\omega T/2$.
 
-### 3.4.3. Pseudocode
+### 3.4.3. Mã giả
 
 ```text
 function SCAN_START(packet, t_rx):
@@ -364,7 +369,7 @@ Phần do quay tỉ lệ với tầm đo $r$, nên xe quay chậm vẫn hại h�
 
 **Đường nối của vòng quét.** Trong một vòng, xe quay thêm $\omega T$, nên các tia phủ $2\pi+\omega T$ của môi trường. Quay cùng chiều quét thì có một cung được quét hai lần. Quay ngược chiều thì cung đó bị bỏ trống.
 
-### 3.5.3. Pseudocode
+### 3.5.3. Mã giả
 
 ```text
 function DESKEW(ranges, t_s, T, odom_buffer):

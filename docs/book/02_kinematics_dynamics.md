@@ -1,5 +1,10 @@
 # 02. Động học và động lực học
 
+!!! abstract "Bước 8/21 · Tầng 3: Thuật toán tổng quát"
+    - **Cần có trước**: [mục 01.5](01_architecture_dds_tf2.md#geometry), đại số tuyến tính, [Bước 4](01_diff_drive_odometry.md).
+    - **Học xong làm được**: tính tay máy với tới đâu, cần mô-men bao nhiêu, và viết phương trình cho mọi loại bánh. Chỉ làm xe thì đọc 02.8 trước.
+    - **Nối sang bước sau**: **Jacobian** học ở đây là công cụ chính của bộ lọc Kalman ở Bước 9.
+
 Từ góc khớp ra vị trí kẹp, từ vị trí kẹp ngược về góc khớp, mô-men cần để giữ hoặc di chuyển tay, và cách mỗi loại đế xe lăn, trượt trên sàn. Tay máy dùng làm ví dụ xuyên suốt là tay 5 khớp của repo C.
 
 !!! info "Mức kiểm chứng"
@@ -30,7 +35,7 @@ python3 -m pytest -q docs/scripts/test_manipulator_dls_ik.py
 
 Encoder hoặc servo chỉ cho góc khớp. Muốn biết kẹp đang ở đâu, có chạm bàn không, camera nhìn hướng nào, phải đổi góc khớp ra tư thế của kẹp. Mọi thuật toán sau trong chương đều gọi hàm này.
 
-### 02.1.2. Mental model
+### 02.1.2. Hình dung
 
 Gập ngón tay: mỗi khớp xoay **tất cả phần phía sau nó**. DH đi từ gốc ra ngọn, đặt một hệ trục mới tại mỗi khớp. PoE không đặt hệ trục nào ở giữa: chỉ ghi lại trục quay trong không gian lúc tay ở tư thế 0, rồi xoay lần lượt từ ngọn về gốc.
 
@@ -106,7 +111,7 @@ $$
 
 Kiểm một trục: $\mathbf v_2=-\hat{\mathbf y}\times(0,0,0.0925)=-(0.0925,0,0)$. ✓
 
-### 02.1.4. Pseudocode và code
+### 02.1.4. Mã giả và code
 
 ```text
 function FK_DH(q):   T <- I;  for i = 1..n: T <- T * RotZ(q_i + off_i) TransZ(d_i) TransX(a_i) RotX(alpha_i)
@@ -170,7 +175,7 @@ Tay nằm ngang: $x=0.120+0.130+0.100=0.350$, $z=0.0925$. URDF chỉ cho khớp 
 
 Động học thuận trả lời "ở đâu". Để điều khiển, cần trả lời "quay khớp này 0.1 rad/s thì kẹp chạy nhanh bao nhiêu, về đâu", và chiều ngược lại. Cùng ma trận đó còn đổi lực ở kẹp thành mô-men ở khớp.
 
-### 02.2.2. Mental model
+### 02.2.2. Hình dung
 
 Cột $i$ của Jacobian là **vận tốc của kẹp khi chỉ khớp $i$ quay 1 rad/s**. Khớp quay như một cánh tay đòn: kẹp càng xa trục thì chạy càng nhanh, và luôn chạy vuông góc với cánh tay đòn.
 
@@ -257,13 +262,13 @@ $\mathbf z_1\times(\mathbf p-\mathbf p_1)=\mathbf 0$ vì hai vector song song. K
 Không. $\mathbf J$ có 5 cột nên hạng tối đa là 5. Repo C ghi đúng lý do này khi chọn gửi lệnh theo khớp (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_moveit_config/config/servo.yaml:5-6`).
 </details>
 
-## 02.3. Điểm kỳ dị, SVD và manipulability {#singularity}
+## 02.3. Điểm kỳ dị, SVD và độ khéo (manipulability) {#singularity}
 
 ### 02.3.1. Tại sao cần
 
 Ở vài tư thế, kẹp không thể chạy theo một hướng nào đó dù khớp quay nhanh đến đâu. Ở **gần** các tư thế đó, một chuyển động nhỏ của kẹp đòi khớp quay rất nhanh, servo không theo kịp và tay văng khỏi đường. Cần một con số báo trước.
 
-### 02.3.2. Mental model
+### 02.3.2. Hình dung
 
 Cho mọi khớp quay với tổng "nỗ lực" bằng 1. Các vận tốc kẹp đạt được tạo thành một **ellipsoid**. Tròn thì hướng nào cũng dễ. Dẹt thì có một hướng khó. Dẹt hẳn thành đĩa là kỳ dị.
 
@@ -347,7 +352,7 @@ Theo hướng yếu $\sigma\approx0$, lực ở kẹp gần như không cần m�
 
 Đề bài thật luôn là chiều ngược: chai ở $(0.20,\,0.05,\,0.05)$ m, khớp phải quay bao nhiêu? Nếu tay đủ đơn giản, có công thức cho **mọi** nghiệm, không lặp, không phụ thuộc điểm xuất phát.
 
-### 02.4.2. Mental model
+### 02.4.2. Hình dung
 
 Xoay đế cho tay hướng về phía vật. Từ đó mọi thứ nằm trong một mặt phẳng. Lùi từ kẹp về cổ tay, rồi vai, khuỷu, cổ tay tạo thành **tam giác biết ba cạnh**. Tam giác có thể gập về hai phía: hai nghiệm.
 
@@ -439,13 +444,13 @@ $w_z=0.03-0.0925+0.1=0.0375$. Cổ tay cách vai tối đa $0.25$ m: $w_r=\sqrt{
 $x=y=0$: `atan2(0, 0)` không có nghĩa hình học, mọi $q_1$ đều đúng. Đây lại là điểm kỳ dị bên trong của mục 02.3.
 </details>
 
-## 02.5. Động học nghịch số: từ transpose đến Levenberg-Marquardt {#ik-numeric}
+## 02.5. Động học nghịch số: từ chuyển vị đến Levenberg-Marquardt {#ik-numeric}
 
 ### 02.5.1. Tại sao cần
 
 Nhiều tay không có nghiệm giải tích, hoặc nhiệm vụ không phải một tư thế đầy đủ (chỉ vị trí, chỉ giữ vật ở giữa ảnh). IK số chỉ cần $\mathbf J$ và sai số, đổi nhiệm vụ là đổi vài hàng. Cái giá: phải lặp, có thể kẹt, và phải xử lý kỳ dị.
 
-### 02.5.2. Mental model
+### 02.5.2. Hình dung
 
 Đứng trên đồi trong sương, muốn xuống đáy. **Transpose** đi theo hướng dốc nhất. **Pseudo-inverse** tin bản đồ phẳng quanh chân và nhảy thẳng tới đáy của bản đồ đó. **DLS** cũng nhảy nhưng buộc dây vào thắt lưng: dây $\lambda$ càng ngắn, bước càng nhỏ. **LM** tự nới dây khi nhảy trúng, tự thu lại khi nhảy hụt.
 
@@ -504,7 +509,7 @@ Ba vùng: $\sigma\gg\lambda$ thì giống pseudo-inverse; $\sigma=\lambda$ thì 
 
 **Levenberg-Marquardt** là DLS với $\mu=\lambda^2$ tự chỉnh: thử bước, sai số giảm thì nhận bước và giảm $\mu$; sai số tăng thì bỏ bước và tăng $\mu$. Khi $\mu\to0$ thành Gauss-Newton, khi $\mu$ lớn thành transpose.
 
-### 02.5.4. Pseudocode và code
+### 02.5.4. Mã giả và code
 
 ```text
 function IK(target, q):
@@ -588,6 +593,7 @@ Quy tắc chọn $\lambda$ giải thích được: cần $\lambda\ge\frac{0.05}{
     | Pseudo-inverse, **chậm lại dọc đường** | **0.44 mm** | 2.74 s |
 
     Khi buộc phải bám đường, hãy đi chậm lại, đừng tăng damping. Đây là cùng một ý với việc nhân cả hai bánh với một hệ số ở [chương 1](01_diff_drive_odometry.md#12-ong-hoc-vi-sai-va-gioi-han-toc-o-banh). Repo C cũng co cả vector khớp thay vì cắt từng khớp (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs.py:69-71`). DLS vẫn cần như lưới an toàn, cho lúc không biết trước đường.
+
 - **Cắt từng khớp riêng** (`np.clip`) đổi hướng chuyển động của kẹp.
 - **Damping cố định quá lớn**: hội tụ chậm và còn sai số khi bám đường.
 - **Dừng theo $\|\Delta\mathbf q\|$ nhỏ**: ở kỳ dị, DLS cho $\Delta\mathbf q\approx0$ dù chưa tới đích.
@@ -613,13 +619,13 @@ $\frac{0.01}{0.01+0.0025}=80\,\%$. Damping làm chậm cả những hướng kh�
 LM đo sai số thật sau mỗi bước và tự chỉnh. Đổi lại, nó cần thử bước trước khi nhận, nên hợp với bài toán tính trước; vòng điều khiển thời gian thực không có quyền "thử" trên robot.
 </details>
 
-## 02.6. CLIK, giới hạn khớp và null space {#clik}
+## 02.6. CLIK, giới hạn khớp và không gian rỗng (null space) {#clik}
 
 ### 02.6.1. Tại sao cần
 
 Tích phân $\dot{\mathbf q}=\mathbf J^\#\dot{\mathbf p}_d$ theo từng bước thời gian thì sai số cộng dồn, giống odometry trôi. Ngoài ra tay có thừa khớp thì nên dùng phần thừa để tránh giới hạn khớp, không để nó trôi tự do.
 
-### 02.6.2. Mental model
+### 02.6.2. Hình dung
 
 CLIK là IK có phản hồi: mỗi chu kỳ đo lại sai số và kéo về. Null space là việc khuỷu tay làm được trong khi bàn tay đứng yên: đặt tay lên bàn rồi nhấc khuỷu lên xuống.
 
@@ -734,7 +740,7 @@ Khi không kỳ dị: không có gì, $n-m=0$. Khuỷu không nhấc được n�
 
 Động học không biết khối lượng. Nó không trả lời được vì sao vai võng 2°, servo có nâng nổi chai nước không, hay cần bù mô-men bao nhiêu để tay không giật. Những câu đó cần quan hệ giữa mô-men và gia tốc.
 
-### 02.7.2. Mental model
+### 02.7.2. Hình dung
 
 $$
 \boxed{\underbrace{\mathbf M(\mathbf q)\ddot{\mathbf q}}_{\text{đẩy cho nhanh lên}}+\underbrace{\mathbf C(\mathbf q,\dot{\mathbf q})\dot{\mathbf q}}_{\text{lực do đang quay}}+\underbrace{\mathbf g(\mathbf q)}_{\text{giữ cho khỏi rơi}}=\boldsymbol\tau}
@@ -873,7 +879,7 @@ $$
 
 **Mẹo trọng lực**: đặt gia tốc của đế $\dot{\mathbf v}_0=(0,0,+9.81)$. Đứng trong thang máy tăng tốc lên không phân biệt được với trọng lực, nên mọi link tự nhận đúng phần của mình.
 
-### 02.7.4. Pseudocode và code
+### 02.7.4. Mã giả và code
 
 ```text
 function RNEA(q, qd, qdd):
@@ -982,7 +988,7 @@ Tay máy thường đặt trên xe. Mỗi loại đế có công thức riêng t
 
 Odometry, hiệu chuẩn và giới hạn tốc độ của xe hai bánh vi sai đã có ở [chương 1](01_diff_drive_odometry.md), không viết lại. Phần sâu hơn: trượt và ICR ở [AMR 1](../amr_research/01_algorithm_upgrades.md), Mecanum từ hình học đến Nav2 ở [AMR 2](../amr_research/02_mecanum_wheel_branch.md). Skid-steer, Ackermann, omni và Mecanum trong mục này là `[Đề xuất mới - chưa có trong repo gốc]`: repo A mang tên "4wd" nhưng thực tế là xe vi sai ba bánh (`_references/esp32-4wd-amr-ros2-humble/README.md:3`), đội xe của repo B cũng là xe vi sai.
 
-### 02.8.2. Mental model
+### 02.8.2. Hình dung
 
 Tại mỗi thời điểm, xe quay quanh một điểm gọi là **tâm quay tức thời** (ICR). Đi thẳng là quay quanh điểm ở vô cực. Mỗi loại đế khác nhau ở chỗ **ICR được phép nằm đâu**.
 
@@ -1088,6 +1094,7 @@ Ba điều rút ra:
     $$
 
     Lý do: bánh trước chỉ còn trượt ngang, lực $\mu N_f$ mỗi bánh. Trục sau phải chịu lại lực ngang $\mu N_f$ và lực dọc $\frac{2\mu N_fB}{L}$ mỗi bánh; hợp lực không vượt $\mu N_r$ thì bánh sau bám được.
+
 - **Động cơ phải thắng ma sát trượt cả khi xoay chậm.** Lực dọc mỗi bánh khi xoay tại chỗ, ma sát đều hướng: $f_x=\mu N\frac{\sigma}{\sqrt{\sigma^2+\omega^2a^2}}=\frac{\mu N\,(B/L)}{\sqrt\chi}$, không phụ thuộc $\omega$.
 
 Mô hình bỏ qua cản lăn, bề rộng lốp, biến dạng lốp và lực ly tâm. Vì vậy dùng công thức làm **giá trị khởi đầu**, rồi đo. Có gyro thì so tốc độ quay từ encoder (tính với $\chi=1$) là $\omega_e$ và từ gyro là $\omega_g$, trên cùng một đoạn quay:

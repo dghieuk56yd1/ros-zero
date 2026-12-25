@@ -1,4 +1,9 @@
-# 02. Vật lý, tiếp xúc và bộ giải
+# MuJoCo 02. Vật lý, tiếp xúc và bộ giải
+
+!!! abstract "Bước 14/21 · Tầng 4: Mô phỏng"
+    - **Cần có trước**: [Bước 13](01_mjcf_modeling_urdf2mjcf.md), phương trình bánh xe ([mục 02.8](../book/02_kinematics_dynamics.md#bases)).
+    - **Học xong làm được**: chọn tiếp xúc, ma sát, bộ giải; biết vật trôi khỏi tay kẹp vì đâu.
+    - **Nối sang bước sau**: robot đã đúng **vật lý**. Bước 15 nối nó vào ROS 2.
 
 Một khối hộp nằm yên trên sàn MuJoCo thật ra đang lún 0.37 mm. Kẹp chặt nó bằng lực gấp 16 lần mức cần thiết, nó vẫn trôi xuống 17 mm mỗi giây. Cả hai đều không phải lỗi, chúng là hệ quả tính được của mô hình tiếp xúc mềm. Trang này dẫn ra các công thức đó, kiểm lại bằng mô phỏng, rồi dùng chúng để cấu hình tay kẹp, xe 4 bánh và bánh Mecanum.
 
@@ -28,7 +33,7 @@ python3 -m pytest -q docs/scripts/test_mujoco_contact_lab.py
 
 Hai trường phái mô tả cùng một cánh tay. Chọn trường phái nào quyết định khớp có bị "rời ra" khi chịu tải không, và tốn bao nhiêu phép tính. Đây là khác biệt gốc rễ giữa MuJoCo và ODE, không phải chuyện nhanh chậm của code.
 
-### 02.1.2. Mental model
+### 02.1.2. Hình dung
 
 - **Suy rộng** (generalized, reduced): cánh tay là một **danh sách góc**. Khớp không thể rời vì không có con số nào diễn tả việc nó rời.
 - **Cực đại** (maximal): mỗi khâu là một vật bay tự do, khớp là **sợi dây chun** kéo chúng lại. Sai số nằm ở sợi dây.
@@ -103,7 +108,7 @@ Suy rộng: 6 ẩn, 0 phương trình. Cực đại: $6\cdot6=36$ ẩn, $5\cdot6
 
 Tăng `kp` của servo lên một chút, cánh tay rung rồi bay khỏi màn hình với `Nan, Inf or huge value in QACC`. Phần lớn trường hợp không phải do vật lý, mà do $h$ vượt giới hạn ổn định của bộ tích phân. Giới hạn đó tính được bằng tay.
 
-### 02.2.2. Mental model
+### 02.2.2. Hình dung
 
 Lái xe nhìn qua kính chiếu hậu mỗi 2 giây một lần. Đường thẳng thì ổn, đường ngoằn ngoèo (lò xo cứng) thì lao xuống mương. Euler hiện dùng lực ở **đầu** bước, phương pháp ẩn dùng lực dự đoán ở **cuối** bước.
 
@@ -202,7 +207,7 @@ $\omega=\sqrt{50/0.002}=158$ rad/s, giới hạn $2/158=12.6$ ms. 2 ms ổn, 20 
 
 Va chạm cứng tuyệt đối đòi giải bài toán bù (complementarity), không lồi và có thể vô nghiệm. MuJoCo đổi lấy một bài toán **lồi, luôn có nghiệm duy nhất**, bằng cách cho phép vật lún một chút. Hai bộ số `solref`, `solimp` nói lún bao nhiêu và hồi lại nhanh thế nào.
 
-### 02.3.2. Mental model
+### 02.3.2. Hình dung
 
 Sàn là tấm nệm. `solref` là lò xo và giảm chấn bên trong nệm. `solimp` là **độ rắn** của nệm: 1 là đá, 0 là không khí, và nệm rắn dần khi lún sâu.
 
@@ -316,7 +321,7 @@ $a_\text{ref}=0$ nên $a_c=(1-d_0)a_u=-0.1g$. Lực là $f=m(a_c-a_u)=0.9mg$: 90
 
 Có $n_v$ gia tốc chưa biết và $n_c$ ràng buộc bất đẳng thức (tiếp xúc chỉ **đẩy**, không kéo). Phải tìm $\mathbf a$ và $\mathbf f\ge0$ cùng lúc: lực phụ thuộc gia tốc, gia tốc phụ thuộc lực. Bộ giải là phần tốn thời gian nhất của một bước mô phỏng có tiếp xúc.
 
-**Mental model.** Đổ bi vào một cái bát trơn. Hình cái bát do quán tính, trọng lực và mọi tiếp xúc nặn thành. Bát **lồi** nên chỉ có một đáy, và bi luôn lăn tới đúng chỗ đó. Newton nhìn độ cong rồi nhảy thẳng tới đáy. PGS mỗi lần chỉ đi dọc một trục tọa độ, như leo cầu thang trong thung lũng hẹp.
+**Hình dung.** Đổ bi vào một cái bát trơn. Hình cái bát do quán tính, trọng lực và mọi tiếp xúc nặn thành. Bát **lồi** nên chỉ có một đáy, và bi luôn lăn tới đúng chỗ đó. Newton nhìn độ cong rồi nhảy thẳng tới đáy. PGS mỗi lần chỉ đi dọc một trục tọa độ, như leo cầu thang trong thung lũng hẹp.
 
 ```mermaid
 flowchart LR
@@ -343,7 +348,7 @@ Số hạng đầu là nguyên lý Gauss: gia tốc thật là gia tốc **gần
 
 **PGS** giải bài toán đối ngẫu $\min_{\mathbf f\ge0}\tfrac12\mathbf f^\top(\mathbf A+\mathbf R)\mathbf f+\mathbf f^\top(\mathbf J\mathbf a_u-\mathbf a_\text{ref})$, $\mathbf A=\mathbf J\mathbf M^{-1}\mathbf J^\top$, bằng cách tối ưu lần lượt từng $f_i$ rồi cắt về 0.
 
-### 02.4.3. Pseudocode
+### 02.4.3. Mã giả
 
 $$
 \begin{array}{l}
@@ -410,7 +415,7 @@ PGS dừng trước khi lực truyền hết qua chuỗi tiếp xúc, tổng l�
 
 Cùng $\mu=0.5$, đẩy vật theo trục $x$ cần 4.9 N, đẩy chéo 45° chỉ cần 3.5 N: đó là MuJoCo với cấu hình **mặc định**. Và một ngón kẹp bi cầu kẹp vật rồi để nó quay như con quay, vì tiếp xúc điểm không cản xoay.
 
-### 02.5.2. Mental model
+### 02.5.2. Hình dung
 
 Nón ma sát: cây bút dựng trên bàn, nghiêng quá góc $\arctan\mu$ thì trượt. `elliptic` là cái nón thật, `pyramidal` là kim tự tháp bốn cạnh nội tiếp trong nón. `condim` là số "tay nắm" của một điểm chạm: chỉ đẩy, thêm chống trượt, thêm chống xoay, thêm chống lăn.
 
@@ -505,7 +510,7 @@ Có. Tiếp tuyến của tiếp xúc trụ hoặc cầu với sàn nằm theo t
 
 Bài gắp và thả: kẹp 4 N, vật 50 g, $\mu=1$. Lực cần chỉ $\frac{0.05\cdot9.81}2=0.25$ N mỗi ngón. Dư 16 lần mà vật vẫn trôi ra khỏi tay. Tăng lực kẹp hay ma sát đều vô ích, vì bệnh không nằm ở nón ma sát.
 
-### 02.6.2. Mental model
+### 02.6.2. Hình dung
 
 Ma sát của MuJoCo là **mật ong rất đặc**, không phải keo. Nó cản vận tốc, nên muốn sinh ra lực thì phải có vận tốc, dù rất nhỏ. Vật treo trong mật ong luôn chìm.
 
@@ -604,7 +609,7 @@ Cao su có trườn (creep), nhưng nhỏ hơn nhiều bậc và phụ thuộc t
 
 Bánh xe là bài kiểm tra khó nhất của mô hình tiếp xúc: vừa lăn vừa trượt, tải chia trên 4 điểm cứng. Xe 4WD mặc định trong MuJoCo quay chậm hơn lý thuyết 27 % vì **nảy**. Bánh Mecanum làm theo cách hay gặp trên mạng thì **không chạy được chút nào**.
 
-### 02.7.2. Mental model
+### 02.7.2. Hình dung
 
 - Xe 4 bánh cứng trên sàn cứng là **cái bàn 4 chân kê không đều**: lúc nào cũng có một chân hở, và nó gõ lộc cộc. Lốp mềm là miếng nỉ dán dưới chân bàn.
 - Bánh Mecanum là giày trượt đặt chéo 45°: dọc theo trục con lăn thì bám, vuông góc với nó thì trôi.

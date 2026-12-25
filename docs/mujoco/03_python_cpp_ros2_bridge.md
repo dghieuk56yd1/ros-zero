@@ -1,4 +1,9 @@
-# 03. Python, C++ và cầu nối ROS 2
+# MuJoCo 03. Python, C++ và cầu nối ROS 2
+
+!!! abstract "Bước 15/21 · Tầng 4: Mô phỏng"
+    - **Cần có trước**: [Bước 13](01_mjcf_modeling_urdf2mjcf.md), executor và QoS ([mục 01.3](../book/01_architecture_dds_tf2.md#executor)).
+    - **Học xong làm được**: phát `/scan`, `/odom`, `/clock` từ MuJoCo để RViz và SLAM Toolbox đọc như robot thật.
+    - **Nối sang bước sau**: mô phỏng đã nói tiếng ROS 2. Bước 16 hỏi: tin nó được tới đâu?
 
 SLAM Toolbox của repo A không biết và không cần biết phía sau `/scan` là LDS-006 hay `mj_multiRay`. Trang này biến một file MJCF thành thứ mà phần mềm ROS 2 có sẵn không phân biệt được với robot thật: đúng topic, đúng đơn vị, đúng frame, và quan trọng nhất là **đúng mốc thời gian**.
 
@@ -25,7 +30,7 @@ SLAM Toolbox của repo A không biết và không cần biết phía sau `/scan
 
 Humble đi với Python 3.10 và numpy 1.21 của Ubuntu. `pip install mujoco` kéo numpy 2 về. Cài thẳng vào hệ thống thì `cv_bridge` chết ngay lần chạy sau, và lỗi hiện ra ở một gói không liên quan gì tới MuJoCo.
 
-### 03.1.2. Mental model
+### 03.1.2. Hình dung
 
 Venv là căn phòng riêng có cửa thông sang kho chung. `source setup.bash` mở cánh cửa đó bằng biến `PYTHONPATH`, nên `rclpy` dùng được trong venv mà không cần `--system-site-packages`. Đồ trong phòng được lấy trước đồ trong kho, **trừ** những thứ `PYTHONPATH` đặt lên đầu.
 
@@ -103,7 +108,7 @@ Biến `MUJOCO_GL` được đọc **lúc `import mujoco`**. Đặt nó sau đó
 
 `mj_step` trả về, bạn đọc `d.qpos` và `d.xpos`, hai con số **không cùng thời điểm**. Lệch một bước 2 ms, đủ để hiệu chuẩn hand-eye trong mô phỏng ra sai 2 mm ở 1 m/s mà không ai hiểu vì sao.
 
-### 03.2.2. Mental model
+### 03.2.2. Hình dung
 
 `mj_step` là "chụp ảnh rồi bước đi". Tấm ảnh (`xpos`, `sensordata`) chụp ở chỗ đứng cũ, bàn chân (`qpos`) đã ở chỗ mới.
 
@@ -168,7 +173,7 @@ Luồng Python tăng tốc được gần 4 lần vì `mj_step` **thả GIL** kh
 
 Hai hàm này thay được hàng trăm dòng code tự viết: Jacobian cho mọi điểm trên robot, và khoảng cách tới vật cản theo hướng bất kỳ. Cả hai đều có một điều kiện đi kèm mà nếu quên sẽ cho số sai chứ không báo lỗi.
 
-### 03.3.2. Mental model
+### 03.3.2. Hình dung
 
 Jacobian là **bảng tỉ giá** đổi vận tốc khớp ra vận tốc tay, lý thuyết ở [mục 02.2](../book/02_kinematics_dynamics.md#jacobian). Tia là cây gậy dò đường vô hình, `mj_multiRay` là một bó gậy cầm chung một tay.
 
@@ -221,7 +226,7 @@ Tối đa 6: ba cột tịnh tiến (ma trận đơn vị) và ba cột quay. Ha
 
 Repo C gắn camera ở cổ tay để chạy IBVS. Muốn thử thuật toán mà không có tay máy thì cần ảnh đúng hình học, kèm **độ sâu thật** và **nhãn từng pixel** mà camera thật không bao giờ cho.
 
-### 03.4.2. Mental model
+### 03.4.2. Hình dung
 
 `Renderer` là một studio nhỏ: `update_scene` xếp đạo cụ, `render` bấm máy. Cùng một cảnh bấm ba lần với ba loại phim: màu, độ sâu, nhãn.
 
@@ -290,7 +295,7 @@ $2\arctan\frac{240}{600}=43.6°$. Đổi độ phân giải thì `fovy` **giữ 
 
 Python đủ cho gần hết công việc. C++ cần khi: viết plugin `ros2_control`, vòng điều khiển trên 1 kHz không chấp nhận GIL, hoặc chạy hàng nghìn mô phỏng song song.
 
-### 03.5.2. Mental model
+### 03.5.2. Hình dung
 
 Thư viện là **C thuần**: hai con trỏ, một họ hàm `mj_*`. Python chỉ là lớp vỏ mỏng, tên hàm giữ nguyên. Học một bên là biết cả hai.
 
@@ -349,7 +354,7 @@ Tốc độ thiếu 0.9 % vì servo tỉ lệ: $\omega=\frac{k_v\omega_\text{cmd
 
 Repo C đã viết xong phần khó: `ros2_control`, `joint_trajectory_controller`, MoveIt 2. Mọi thứ phía trên chỉ nói chuyện với **hardware interface**. Thay đúng một dòng `<plugin>`, cả hệ thống tưởng MuJoCo là tay máy.
 
-### 03.6.2. Mental model
+### 03.6.2. Hình dung
 
 `ros2_control` là ổ cắm tiêu chuẩn. Repo C đã có hai phích: `arm_hardware/ArmSerialHardware` cho robot thật và `mock_components/GenericSystem` cho robot giả. `mujoco_ros2_control/MujocoSystemInterface` là phích thứ ba.
 
@@ -467,7 +472,7 @@ Repo B đã có một bridge là `sim_bridge.py`. So với các yêu cầu trên
 
 ### 03.7.2. Mô hình toán
 
-**Mental model.** Ba nhân viên, một quyển sổ. Người **vật lý** là người duy nhất được viết vào sổ `mjData`. Người **nhận lệnh** chỉ để lại giấy nhắn. Người **chụp ảnh** cầm bản photo, chụp xong mới xin bản mới, lỡ vài bản không sao.
+**Hình dung.** Ba nhân viên, một quyển sổ. Người **vật lý** là người duy nhất được viết vào sổ `mjData`. Người **nhận lệnh** chỉ để lại giấy nhắn. Người **chụp ảnh** cầm bản photo, chụp xong mới xin bản mới, lỡ vài bản không sao.
 
 ```mermaid
 flowchart LR
@@ -513,7 +518,7 @@ Pose lấy lúc bắn, nên xe đang quay thì vòng quét **tự méo** đúng 
 
 **d) Odometry** cộng dồn từ encoder đã lượng tử hóa 800 xung/vòng (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:7`), công thức ở [chương 1](../book/01_diff_drive_odometry.md). Phát cả `/ground_truth` để so.
 
-### 03.7.3. Pseudocode
+### 03.7.3. Mã giả
 
 $$
 \begin{array}{l}

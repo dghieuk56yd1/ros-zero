@@ -9,9 +9,9 @@ theme:
   # System fonts: no request to an external font CDN.
   font: false
   features:
-    - navigation.tabs
     - navigation.sections
     - navigation.indexes
+    - navigation.footer
     - navigation.top
     - toc.follow
     - content.code.copy
@@ -82,40 +82,43 @@ validation:
   unrecognized_links: warn
   anchors: warn
 
+# Order = learning path. "Bước n" must match the box at the top of each page (docs/scripts/check_path.py).
 nav:
-  - Trang chủ: index.md
-  - Kiểm kê: 00_audit_inventory.md
-  - Thao tác từ số 0:
-      - Linux và Ubuntu: 01_linux_ubuntu_from_zero.md
-      - ROS 2 CLI: 02_ros2_cli_from_zero.md
-  - Giáo trình:
+  - Bắt đầu:
+      - index.md
+      - Lộ trình 12 tuần: roadmap.md
+  - Tầng 1. Công cụ và nền ROS 2:
+      - Bước 1. Linux và Ubuntu từ số 0: 01_linux_ubuntu_from_zero.md
+      - Bước 2. Dòng lệnh ROS 2: 02_ros2_cli_from_zero.md
+      - Bước 3. Kiến trúc ROS 2, DDS, TF2 (01): book/01_architecture_dds_tf2.md
+  - Tầng 2. Chiếc xe đầu tiên:
+      - Bước 4. Động học vi sai, odometry (chương 1): book/01_diff_drive_odometry.md
+      - Bước 5. PID tốc độ bánh (chương 2): book/02_wheel_speed_pid.md
+      - Bước 6. LiDAR và khử méo (chương 3): book/03_lidar_deskew.md
+      - Bước 7. Định vị bằng AMCL (chương 4): book/04_amcl.md
+  - Tầng 3. Thuật toán tổng quát:
       - book/index.md
-      - Sáu chương chính:
-          - 01. Kiến trúc ROS 2, DDS và TF2: book/01_architecture_dds_tf2.md
-          - 02. Động học và động lực học: book/02_kinematics_dynamics.md
-          - 03. Ước lượng và định vị: book/03_estimation_localization.md
-          - 04. SLAM và lập bản đồ: book/04_slam_mapping.md
-          - 05. Lập kế hoạch và điều khiển: book/05_planning_control.md
-          - 06. Thị giác và micro-ROS: book/06_perception_microros.md
-      - Chuyên đề trên robot thật:
-          - Chương 1. Động học vi sai và odometry: book/01_diff_drive_odometry.md
-          - Chương 2. PID tốc độ bánh: book/02_wheel_speed_pid.md
-          - Chương 3. LiDAR và khử méo: book/03_lidar_deskew.md
-          - Chương 4. AMCL: book/04_amcl.md
-  - MuJoCo:
+      - Bước 8. Động học và động lực học (02): book/02_kinematics_dynamics.md
+      - Bước 9. Ước lượng và định vị (03): book/03_estimation_localization.md
+      - Bước 10. SLAM và lập bản đồ (04): book/04_slam_mapping.md
+      - Bước 11. Lập kế hoạch và điều khiển (05): book/05_planning_control.md
+      - Bước 12. Thị giác và micro-ROS (06): book/06_perception_microros.md
+  - Tầng 4. Mô phỏng:
       - mujoco/index.md
-      - 01. MJCF và URDF: mujoco/01_mjcf_modeling_urdf2mjcf.md
-      - 02. Tiếp xúc và bộ giải: mujoco/02_physics_contacts_solvers.md
-      - 03. Python, C++ và cầu nối ROS 2: mujoco/03_python_cpp_ros2_bridge.md
-      - 04. Sim-to-Real: mujoco/04_sim_to_real_sysid.md
-  - Phân tích repo:
+      - Bước 13. Mô hình MJCF từ URDF: mujoco/01_mjcf_modeling_urdf2mjcf.md
+      - Bước 14. Tiếp xúc và bộ giải: mujoco/02_physics_contacts_solvers.md
+      - Bước 15. Cầu nối ROS 2: mujoco/03_python_cpp_ros2_bridge.md
+      - Bước 16. Từ mô phỏng ra robot thật: mujoco/04_sim_to_real_sysid.md
+  - Tầng 5. Ba robot thật:
       - repos/index.md
-      - Repo 1. AMR ESP32: repos/01_esp32_4wd_amr_deep_dive.md
-      - Repo 2. Đội AGV phân loại: repos/02_sorting_robot_sim_deep_dive.md
-      - Repo 3. Tay máy eye-in-hand: repos/03_esp32_eye_in_hand_arm_deep_dive.md
-      - Phụ lục tham số YAML: repos/yaml_parameters.md
-  - Nghiên cứu AMR:
+      - Bước 17. Xe AMR dùng ESP32: repos/01_esp32_4wd_amr_deep_dive.md
+      - Bước 18. Đội AGV phân loại hàng: repos/02_sorting_robot_sim_deep_dive.md
+      - Bước 19. Tay máy có camera ở cổ tay: repos/03_esp32_eye_in_hand_arm_deep_dive.md
+  - Tầng 6. Nâng cấp và nghiên cứu:
       - amr_research/index.md
-      - AMR 1. Nâng cấp thuật toán 4WD: amr_research/01_algorithm_upgrades.md
-      - AMR 2. Nhánh bánh Mecanum: amr_research/02_mecanum_wheel_branch.md
-  - Scripts: scripts/index.md
+      - Bước 20. Nâng cấp thuật toán 4WD: amr_research/01_algorithm_upgrades.md
+      - Bước 21. Chuyển sang bánh Mecanum: amr_research/02_mecanum_wheel_branch.md
+  - Tra cứu:
+      - Bản kiểm kê nguồn: 00_audit_inventory.md
+      - Tham số YAML của ba repo: repos/yaml_parameters.md
+  - Code chạy kèm sách: scripts/index.md

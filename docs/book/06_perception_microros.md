@@ -1,5 +1,10 @@
 # 06. Thị giác và micro-ROS
 
+!!! abstract "Bước 12/21 · Tầng 3: Thuật toán tổng quát"
+    - **Cần có trước**: Jacobian ([Bước 8](02_kinematics_dynamics.md)), bộ lọc Kalman ([Bước 9](03_estimation_localization.md)), QoS ([mục 01.2](01_architecture_dds_tf2.md#qos)).
+    - **Học xong làm được**: hiệu chuẩn camera, tìm tư thế vật, điều khiển tay theo ảnh, viết firmware micro-ROS không rớt nhịp.
+    - **Nối sang bước sau**: hết phần lý thuyết. Tầng 4 cho bạn chỗ thử mọi thứ mà không sợ hỏng robot.
+
 Hai đầu của chuỗi điều khiển nằm ở đây. Một đầu biến **điểm ảnh** thành tư thế 6D mà cánh tay dùng được. Đầu kia đưa **xung encoder** từ một con chip vài trăm kB RAM lên ROS 2 đúng giờ và không rớt.
 
 !!! info "Mức kiểm chứng"
@@ -40,7 +45,7 @@ python3 -m pytest -q docs/scripts/test_handeye_axxb.py docs/scripts/test_percept
 
 Một điểm ảnh không phải là một vị trí, nó là một **tia**. Đổi $(u,v)$ thành tia cần tiêu cự $f$, tâm ảnh và hệ số méo. File đã commit của repo C vẫn là số tạm $f=600$ px, ghi rõ `PLACEHOLDER` (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_bringup/config/wrist_camera.yaml:1,9`). Nhật ký của tác giả ghi kết quả hiệu chuẩn thật là $f\approx764$ px (`_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md:195`). Ở khoảng cách 0.176 m, vật lệch tâm 100 px nằm cách trục camera $100\cdot0.176/764=23.0$ mm, nhưng với $f=600$ sẽ tính ra 29.3 mm. Ngón kẹp lệch 6 mm chỉ vì một con số.
 
-### 06.1.2. Mental model
+### 06.1.2. Hình dung
 
 Hộp kín đục một lỗ kim: ánh sáng đi thẳng qua lỗ và vẽ ảnh lộn ngược lên thành sau. Vật xa gấp đôi thì ảnh nhỏ một nửa. Ống kính thật là cái lỗ kim có thêm "kính cong", bẻ các tia ở rìa.
 
@@ -150,7 +155,7 @@ $$
 
 Ở nghiệm, hiệp phương sai của tham số là $\sigma^2(\mathbf J^\top\mathbf J)^{-1}$. Con số này mới cho biết hiệu chuẩn tốt đến đâu.
 
-### 06.1.4. Pseudocode và code
+### 06.1.4. Mã giả và code
 
 ```text
 với mỗi ảnh:   H_i = DLT(góc bàn cờ, góc trong ảnh)         # đã chuẩn hóa tọa độ
@@ -261,7 +266,7 @@ $0.30/764=0.39$ mm. Lại gần còn 0.15 m, hoặc dùng ống kính $f$ gấp 
 
 Biết trước hình dạng vật (bàn cờ, marker, mô hình CAD) và thấy $n$ điểm của nó trên ảnh, hãy tìm $\mathbf T_{co}$. Đây là bước đứng sau ArUco, sau bàn cờ của hand-eye, và sau mọi bộ nhận dạng keypoint. Hai khó khăn: cần nhanh, và một vài cặp điểm **sai** đủ phá hỏng bình phương tối thiểu.
 
-### 06.2.2. Mental model
+### 06.2.2. Hình dung
 
 Mỗi điểm ảnh là một sợi dây căng từ mắt ra ngoài. Vật cứng có $n$ cái móc phải nằm trên $n$ sợi dây. Lắc vật tới khi mọi móc chạm dây: đó là pose. Nếu có dây buộc nhầm móc, tốt hơn là tìm ra và cắt nó, đừng kéo cả vật theo.
 
@@ -380,7 +385,7 @@ $$
 
 Độ sâu kém hơn hướng ngang $Z/\rho$ lần, và tăng theo **bình phương** khoảng cách. Đây là hiệp phương sai nên đưa cho bộ lọc ở [mục 06.5](#pose6d), thay vì một $\sigma$ chung.
 
-### 06.2.4. Pseudocode và code
+### 06.2.4. Mã giả và code
 
 ```text
 EPnP(X, xy):   c = trọng tâm + trục chính ;  alpha = tọa độ barycentric ;  M (2n x 12)
@@ -508,7 +513,7 @@ Không. Cả hai đều là cực tiểu cục bộ hợp lệ với mức nhi�
 
 </details>
 
-## 06.3. Hiệu chuẩn hand-eye: AX = XB {#hand-eye}
+## 06.3. Hiệu chuẩn tay và mắt (hand-eye): AX = XB {#hand-eye}
 
 ### 06.3.1. Tại sao cần
 
@@ -516,7 +521,7 @@ PnP cho vật trong frame **camera**. Cánh tay cần vật trong frame **đế*
 
 Sai góc nguy hiểm hơn sai vị trí: lệch $\delta$ rad ở khoảng cách $Z$ đẩy vật đi $Z\delta$. Camera nghiêng thêm 3° mà không biết, ở 0.176 m là 9 mm, ở 0.4 m là 21 mm.
 
-### 06.3.2. Mental model
+### 06.3.2. Hình dung
 
 Hai hành khách ngồi trên cùng một xe, mỗi người tự ghi lại chuyển động của mình: "xe tiến 10 m rồi rẽ trái 90°". Hai bản ghi khác nhau chỉ vì hai người ngồi **khác chỗ và quay mặt khác hướng**. So hai bản ghi thì suy ra được người này ngồi ở đâu so với người kia, không cần thước.
 
@@ -691,7 +696,7 @@ $$
 
 $\boldsymbol\Sigma_i$ là hiệp phương sai của PnP. Trong code, phần quay và phần tịnh tiến của sai lệch được chia cho $\sigma$ riêng. Được thêm hai thứ: hiệp phương sai của $\mathbf X$, và $\chi^2$ trên bậc tự do, phải gần 1 nếu mô hình nhiễu đúng.
 
-### 06.3.4. Pseudocode và code
+### 06.3.4. Mã giả và code
 
 ```text
 di chuyển tay tới n >= 10 trạm, nghiêng camera quanh ít nhất hai trục, dừng hẳn rồi mới chụp
@@ -886,13 +891,13 @@ Hệ số $g$ của bước 11. A: $1.58/(2\sin10°)=4.55$. B: $\sqrt{2/0.25+0.5
 
 </details>
 
-## 06.4. Visual servoing: IBVS và PBVS {#servoing}
+## 06.4. Điều khiển theo ảnh (visual servoing): IBVS và PBVS {#servoing}
 
 ### 06.4.1. Tại sao cần
 
 "Nhìn một lần, tính pose, đi mù tới đó" cộng dồn mọi sai số: hiệu chuẩn, động học, vai võng. Visual servoing đóng vòng lặp: vừa đi vừa nhìn, sai bao nhiêu sửa bấy nhiêu. Câu hỏi là sai số nên đo **trên ảnh** (IBVS) hay **trong không gian** (PBVS). Repo C chọn IBVS với một điểm và độ sâu.
 
-### 06.4.2. Mental model
+### 06.4.2. Hình dung
 
 - **IBVS** là xỏ kim: nhìn đầu chỉ và lỗ kim, di tay sao cho hai thứ trùng nhau trong mắt. Không cần biết lỗ kim cách bao nhiêu mm.
 - **PBVS** là đọc tọa độ rồi lái tới đó: đường đi đẹp trong không gian, nhưng tọa độ sai thì tới sai chỗ.
@@ -1025,7 +1030,7 @@ $$
 
 Cách lai: **2½D** ở bước 8, IBVS với ma trận trung bình ở bước 5, hoặc tách $\omega_z$ và $v_z$ ra khỏi IBVS và điều khiển riêng bằng góc và diện tích của vật.
 
-### 06.4.4. Pseudocode và code
+### 06.4.4. Mã giả và code
 
 ```text
 dạy đích: đặt tay ở vị trí mong muốn, ghi s*                 # IBVS
@@ -1134,13 +1139,13 @@ $\lambda\tau=1.0$: nhỏ hơn $\pi/2$ nên chưa phân kỳ, nhưng vọt lố t
 
 </details>
 
-## 06.5. Từ detection đến pose 6D ổn định {#pose6d}
+## 06.5. Từ phát hiện vật đến tư thế 6D ổn định {#pose6d}
 
 ### 06.5.1. Tại sao cần
 
 Mạng nhận dạng trả về một hộp hoặc một mask **mỗi khung hình**, độc lập với khung trước. Hộp rung vài px, đôi khi nhảy sang vật khác, đôi khi trục dài đảo 180°, đôi khi mất hẳn. Đưa thẳng vào điều khiển thì tay giật. Cần một chuỗi lọc biến dòng số liệu thô thành một tư thế mượt, và **biết nói "tôi không chắc"**.
 
-### 06.5.2. Mental model
+### 06.5.2. Hình dung
 
 Nghe nhiều nhân chứng kể về một vụ việc. Bước 1: xác định họ đang nói về cùng một người (gán ID). Bước 2: bỏ lời khai vô lý (ngoại lai). Bước 3: trung bình các lời còn lại, tin người mới kể hơn (lọc). Bước 4: nếu tất cả nhân chứng cùng kể khác đi, chính **mình** đã nhớ sai (khởi động lại).
 
@@ -1253,7 +1258,7 @@ $$
 
 $t_{img}$ là giờ **chụp**. Nếu dùng góc khớp lúc nhận được kết quả, muộn hơn $\tau$, camera quay với $\omega$ thì vật bị đặt sai $\omega\tau\cdot d$ với $d$ là khoảng cách từ trục quay tới vật. Repo C ghi giờ **nhận** (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:190`) và dùng góc khớp mới nhất (dòng 236), dù header của ảnh đã được giữ nguyên qua node nhận dạng (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_vision/arm_vision/yolo_tracker_node.py:187-192`). Với IBVS chạy chậm thì chấp nhận được; với pose 6D dùng để gắp thì nên tra TF tại `header.stamp` ([mục 01.6](01_architecture_dds_tf2.md#tf2)) `[Đề xuất mới - chưa có trong repo gốc]`.
 
-### 06.5.4. Pseudocode và code
+### 06.5.4. Mã giả và code
 
 ```text
 với mỗi ảnh (giờ chụp t):
@@ -1378,7 +1383,7 @@ Khi đó mỗi khung sai hẳn đều khởi động lại bộ lọc về đún
 
 Một participant DDS cần discovery, luồng nền và bộ nhớ động: quá lớn cho vi điều khiển. micro-ROS giữ API của ROS 2 (`rcl`) nhưng thay DDS bằng một **client gầy**, phần nặng chuyển sang một **agent** chạy trên máy tính. Đổi lại, mọi giới hạn (số publisher, kích thước message, số gói chờ) bị đóng cứng **lúc biên dịch**. Không hiểu các giới hạn này thì lỗi hiện ra rất khó đoán: `rcl_publish` trả lỗi trong im lặng, hoặc thiết bị treo sau vài giờ.
 
-### 06.6.2. Mental model
+### 06.6.2. Hình dung
 
 Client giống khách gọi điện cho thư ký (agent): "mở giúp tôi một hộp thư tên `/odom`", "gửi lá này", "có thư cho tôi không?". Thư ký là người thật sự có mặt trong văn phòng DDS. Cúp máy thì thư ký dọn hết hộp thư. Gọi lại thì phải mở lại từ đầu.
 
@@ -1493,7 +1498,7 @@ stateDiagram-v2
 
 Điểm mấu chốt: vòng điều khiển **không bao giờ gọi** hàm micro-ROS. Hai task chỉ trao đổi qua một struct trong critical section ngắn (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/shared_state.cpp:67-78`). Trên ESP-IDF, kích thước stack tính bằng **byte**, không phải word như FreeRTOS gốc.
 
-### 06.6.4. Pseudocode và code
+### 06.6.4. Mã giả và code
 
 ```text
 setup:   control_task (ưu tiên cao, không đụng mạng) ; microros_task
@@ -1609,13 +1614,13 @@ Mỗi publish kẹt với xác suất $1-0.97^2=5.9$ %, mỗi lần kẹt $\min(
 
 </details>
 
-## 06.7. Đồng bộ giờ, encoder và PWM không jitter {#timing}
+## 06.7. Đồng bộ giờ, encoder và PWM đều nhịp {#timing}
 
 ### 06.7.1. Tại sao cần
 
 ESP32 bật lên với đồng hồ bằng 0, máy tính ở giờ Unix. Message mang giờ sai vài chục ms là đủ để TF nội suy sai và SLAM nhòe. Ở tầng dưới, xung encoder tới bất cứ lúc nào và vòng PID phải chạy đều. Cả ba việc đều là một câu hỏi: **con số này đo lúc nào, và sai bao nhiêu giây**.
 
-### 06.7.2. Mental model
+### 06.7.2. Hình dung
 
 Người ghi chép có đồng hồ chạy lệch. Cứ 10 s gọi điện hỏi giờ chuẩn để tính lại **độ lệch**, không vặn kim. Ghi việc gì thì ghi giờ lúc việc **xảy ra**, không phải lúc gửi thư.
 
@@ -1690,7 +1695,7 @@ $$
 
 Giải bằng lặp từ $R=C$. Cần $R$ nhỏ hơn chu kỳ. Công thức chỉ ra hai việc nên làm: giữ critical section ngắn ($B$) và ISR ngắn ($C_j$).
 
-### 06.7.4. Pseudocode và code
+### 06.7.4. Mã giả và code
 
 ```text
 ISR (IRAM):     đọc A, B từ thanh ghi ; count += bảng[prev, curr] ; không log, không float, không khóa
@@ -1808,7 +1813,7 @@ Lần thứ ba: $\lvert\varepsilon\rvert\le(5-2\cdot2)/2=0.5$ ms. Lần 31 ms c�
 
 Phần lớn dự án thất bại không vì chọn thuật toán kém, mà vì chọn thứ cần dữ kiện mình không có: PBVS khi chưa hiệu chuẩn, reliable khi mạng hay rớt.
 
-### 06.8.2. Mental model
+### 06.8.2. Hình dung
 
 ```mermaid
 flowchart LR

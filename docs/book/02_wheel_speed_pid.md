@@ -1,5 +1,10 @@
 # Chương 2. PID tốc độ bánh
 
+!!! abstract "Bước 5/21 · Tầng 2: Chiếc xe đầu tiên"
+    - **Cần có trước**: [Bước 4](01_diff_drive_odometry.md).
+    - **Học xong làm được**: đo động cơ, chọn $K_p$, $K_i$ có lý do, thêm feedforward, sửa lỗi windup.
+    - **Nối sang bước sau**: xe chạy đúng lệnh nhưng vẫn mù. Bước 6 cho xe nhìn.
+
 Chương 1 cho tốc độ cần đặt cho từng bánh. Chương này biến tốc độ đó thành duty PWM: nhận dạng động cơ, đo tốc độ từ encoder, thiết kế PI/PID, rồi ghép feedforward và chống windup. Code gốc để đối chiếu là vòng điều khiển 50 Hz của repo A.
 
 !!! info "Mức kiểm chứng"
@@ -95,7 +100,7 @@ Phần cuối của $\theta(t)$ là một đường thẳng: **độ dốc là $
 
 **Đổi sang tham số của repo A.** Feedforward trong `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_open_loop.h:14-21` chính là nghịch đảo của mô hình tĩnh, với `min_duty` $=u_0$ và `full_speed` $=K(1-u_0)$. Cấu hình hiện tại tương ứng $K=\frac{10}{1-0.35}=15.385$ rad/s.
 
-### 2.2.3. Pseudocode
+### 2.2.3. Mã giả
 
 ```text
 procedure IDENTIFY:
@@ -194,7 +199,7 @@ $$
 
 Tử số giờ là góc **chính xác**, không còn lượng tử hóa góc. Sai số chỉ còn từ đồng hồ: $\frac{\sigma_\omega}{\omega}\approx\frac{\sigma_t}{t_{edge,k}-t_{edge,k-1}}$. Khi không có cạnh mới, bánh phải chậm hơn một cạnh trong khoảng thời gian đã chờ, tức $|\omega|\le\frac{\delta}{t-t_{edge}}$.
 
-### 2.3.3. Pseudocode
+### 2.3.3. Mã giả
 
 ```text
 on encoder edge (interrupt):
@@ -307,7 +312,7 @@ $$
 
 ($\omega^*=0$ khi xét ổn định.) Đây là hệ tuyến tính bậc 3 theo $(\omega,y,I)$. Hệ ổn định khi mọi trị riêng có $|z|<1$. Hàm `loop_poles` trong script tính các trị riêng này.
 
-### 2.4.3. Pseudocode
+### 2.4.3. Mã giả
 
 ```text
 function PID(target, y, ff, lo, hi):
@@ -427,7 +432,7 @@ $$
 
 với $\omega_g$ là $\omega^*$ cắt theo tốc độ tối đa đạt được và $\bar{\hat\omega}$ là trung bình trong chu kỳ. Mô hình đúng thì $e\equiv0$ và PI đứng yên; mô hình sai thì PI sửa đúng phần sai. Vì $\hat y\to\omega^*$, sai số xác lập vẫn bằng 0.
 
-### 2.5.3. Pseudocode
+### 2.5.3. Mã giả
 
 ```text
 function WHEEL_CONTROL(target, y):

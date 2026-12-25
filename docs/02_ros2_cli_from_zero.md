@@ -1,4 +1,9 @@
-# 02. ROS 2 Humble CLI từ số 0
+# Dòng lệnh ROS 2 Humble từ số 0
+
+!!! abstract "Bước 2/21 · Tầng 1: Công cụ và nền ROS 2"
+    - **Cần có trước**: [Bước 1](01_linux_ubuntu_from_zero.md): terminal, quyền, biến môi trường.
+    - **Học xong làm được**: build workspace của repo A, xem, gửi và ghi lại mọi topic của một robot giả.
+    - **Nối sang bước sau**: bạn đã thấy topic, QoS, TF từ **bên ngoài**. Bước 3 mở nắp xem bên trong.
 
 Trang này đi từ workspace trống đến việc tự tìm ra vì sao hai máy không thấy nhau. Mọi ví dụ dùng tên node, topic, service **có thật** trong ba repo của sách.
 
@@ -12,7 +17,7 @@ Trang này đi từ workspace trống đến việc tự tìm ra vì sao hai má
 
 | Đã có ở | Nội dung |
 |---|---|
-| [01. Linux](01_linux_ubuntu_from_zero.md) | Terminal, biến môi trường, `ufw`, `tmux`, `udev`, chạy nhiều node an toàn |
+| [Linux từ số 0](01_linux_ubuntu_from_zero.md) | Terminal, biến môi trường, `ufw`, `tmux`, `udev`, chạy nhiều node an toàn |
 | [Kiến trúc, mục 01.1](book/01_architecture_dds_tf2.md#rmw) | RMW, RTPS, discovery, công thức cổng theo domain |
 | [Mục 01.2](book/01_architecture_dds_tf2.md#qos) | Ý nghĩa và bảng tương thích QoS |
 | [Mục 01.6](book/01_architecture_dds_tf2.md#tf2) | TF2 nội suy theo thời gian thế nào |
@@ -38,7 +43,7 @@ Hai lệnh này cho đúng cây node của robot thật, chỉ thiếu phần c�
 
 `Package 'amr_bringup' not found` ngay sau khi build thành công. Sửa file Python mà robot vẫn chạy code cũ. Hai lỗi này có cùng gốc: chưa hiểu bốn thư mục của workspace và thứ tự `source`.
 
-### C1.2. Mental model
+### C1.2. Hình dung
 
 ROS 2 không chạy code trong `src`. Nó chạy bản đã **cài** vào `install`. `colcon` là người chuyển hàng từ `src` sang `install`. `source` là tờ chỉ đường tới kho.
 
@@ -218,7 +223,7 @@ In đường dẫn của bản được dùng. Nếu ra `/opt/ros/humble` thì c
 
 Một robot có 10 node. Hai robot cùng chạy thì 20 node, không được trùng tên. Bạn không sửa code để đổi tên topic: bạn đổi từ **bên ngoài**, lúc khởi động.
 
-### C2.2. Mental model
+### C2.2. Hình dung
 
 Tên trong ROS giống đường dẫn file. Tên **tương đối** `scan` được ghép với namespace. Tên **tuyệt đối** `/scan` thì không.
 
@@ -366,7 +371,7 @@ Hai tham số `rate`, `parcels` khai ở `_references/sorting-robot-sim/ros2_ws/
 
 "Robot không chạy" có năm khả năng: node không sống, topic sai tên, không ai phát, có phát nhưng QoS không khớp, hoặc phát quá chậm. Nhóm lệnh này loại từng khả năng một, mỗi cái vài giây.
 
-### C3.2. Mental model
+### C3.2. Hình dung
 
 CLI cũng là một node. Khi bạn gõ `ros2 topic echo`, một node mới vào mạng, tự khám phá và đăng ký. Để nhanh, danh sách node lấy từ một tiến trình nền gọi là **daemon**.
 
@@ -545,7 +550,7 @@ $640\times480\times3\times30=27.6\times10^6$ byte/s, tức 221 Mbit/s. Wi-Fi 2.4
 
 Topic là dòng chảy. Có việc cần **trả lời ngay** ("bật servo mode"), có việc **kéo dài và phải hủy được** ("đưa khớp tới 0.5 rad"), có con số cần **chỉnh khi đang chạy**. Ba việc đó là service, action, parameter.
 
-### C4.2. Mental model
+### C4.2. Hình dung
 
 ```mermaid
 flowchart LR
@@ -681,7 +686,7 @@ ros2 run amr_lidar_bridge lidar_bridge --ros-args --params-file my.yaml
 
 Lỗi SLAM xảy ra một lần ở góc phòng rồi không lặp lại. Có bag thì lặp lại được 100 lần, trên bàn, với tham số khác nhau. Bag cũng là dữ liệu để chỉnh EKF, ICP mà không cần robot.
 
-### C5.2. Mental model
+### C5.2. Hình dung
 
 ```mermaid
 flowchart LR
@@ -805,7 +810,7 @@ Không. SLAM dùng `header.stamp` và `/clock`, cả hai cùng chậm một nử
 
 Số trên terminal không cho thấy robot đứng lệch 90° hay cây TF bị đứt. Nhóm công cụ này trả lời "cả hệ thống nối với nhau ra sao".
 
-### C6.2. Mental model
+### C6.2. Hình dung
 
 ```mermaid
 flowchart LR
@@ -909,7 +914,7 @@ $20^\circ=0.349$ rad. Pitch **dương** là chúi xuống, vì trục $y$ hướ
 
 Tay máy không nhúc nhích dù `send_goal` được nhận. Cần biết: driver phần cứng có sống không, controller có `active` không, ai đang chiếm khớp.
 
-### C7.2. Mental model
+### C7.2. Hình dung
 
 ```mermaid
 flowchart LR
@@ -1020,7 +1025,7 @@ Goal bị từ chối. `ros2 control switch_controllers --activate arm_controlle
 
 ESP32 không nói DDS. Agent là người phiên dịch. Không có agent, hoặc agent sai cổng, thì **không** topic nào của robot xuất hiện.
 
-### C8.2. Mental model
+### C8.2. Hình dung
 
 ```mermaid
 flowchart LR
@@ -1047,7 +1052,7 @@ docker run --rm --init --net=host microros/micro-ros-agent:humble udp4 --port 88
 | `--rm`, `--init` | Docker: xóa container khi xong; chuyển Ctrl+C đúng cách |
 | `--net=host` | Docker: dùng thẳng card mạng của máy, bắt buộc để DDS thấy nhau |
 
-Repo A dùng UDP (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/platformio.ini:14`), và launch file tự chọn bản `ros` hay `docker` (`_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/launch/bringup.launch.py:72`). Repo C **không** dùng micro-ROS, nó có giao thức serial riêng.
+Repo A dùng UDP (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/platformio.ini:14`), và launch file tự chọn bản `ros` hay `docker` (`_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/launch/bringup.launch.py:67-79`). Repo C **không** dùng micro-ROS, nó có giao thức serial riêng.
 
 ### C8.4. Ví dụ từng bước
 
@@ -1106,7 +1111,7 @@ Bản thứ hai in `bind error | port: 8888, errno: 98`. `errno 98` là `Address
 
 Trên dây mạng, mặc định là đủ. Trên Wi-Fi thì ảnh và bản đồ rớt, hai máy lúc thấy nhau lúc không. Bốn biến môi trường và một file XML giải quyết phần lớn.
 
-### C9.2. Mental model
+### C9.2. Hình dung
 
 Một message lớn bị cắt nhỏ. **Mất một mảnh là mất cả message.** Reliable gửi lại mảnh thiếu, best effort thì không.
 
@@ -1245,7 +1250,7 @@ Không. Đã thử: node bên này không hiện ở bên kia. Kiểm tra bằng
 
 ---
 
-## C10. Checklist 10 lỗi phổ biến nhất {#checklist}
+## C10. Danh sách kiểm tra: 10 lỗi phổ biến nhất {#checklist}
 
 **Tại sao cần, và nghĩ thế nào.** Đừng sửa ngẫu nhiên. Mỗi câu hỏi trong sơ đồ loại một nửa khả năng.
 

@@ -1,5 +1,10 @@
 # Chương 1. Động học vi sai và odometry
 
+!!! abstract "Bước 4/21 · Tầng 2: Chiếc xe đầu tiên"
+    - **Cần có trước**: khung tọa độ ở [mục 01.6](01_architecture_dds_tf2.md#tf2), sin, cos, đạo hàm.
+    - **Học xong làm được**: từ `/cmd_vel` ra tốc độ hai bánh, từ xung encoder ra vị trí xe, và biết vị trí đó sai cỡ bao nhiêu.
+    - **Nối sang bước sau**: ở đây tính được tốc độ bánh **cần có**. Bước 5 làm cho bánh quay đúng tốc độ đó.
+
 Chương này đi từ lệnh vận tốc `/cmd_vel` xuống tốc độ hai bánh, rồi từ xung encoder ngược lên pose trong `/odom`. Sau đó tính độ bất định của pose và hiệu chỉnh hai tham số hình học $r$, $L$. Code gốc để đối chiếu là firmware của repo A (AMR ESP32).
 
 !!! info "Mức kiểm chứng"
@@ -95,7 +100,7 @@ $$
 
 Robot đi chậm hơn nhưng vẫn trên cung tròn cũ. Nếu cắt riêng từng bánh, $\kappa$ thay đổi và robot rời khỏi đường đã lập.
 
-### 1.2.3. Pseudocode
+### 1.2.3. Mã giả
 
 ```text
 function WHEEL_COMMAND(v, w):
@@ -210,7 +215,7 @@ $$
 e_{Euler}\approx D\,\frac{|\Delta\theta|}{2},\qquad e_{midpoint}\approx D\,\frac{\Delta\theta^2}{24}
 $$
 
-### 1.3.3. Pseudocode
+### 1.3.3. Mã giả
 
 ```text
 function ODOMETRY_STEP(count_l, count_r):
@@ -331,7 +336,7 @@ $$
 
 Độ lệch chuẩn ngang tăng theo $D^{3/2}$, còn dọc chỉ theo $D^{1/2}$: **sai số hướng là nguồn chính của sai số vị trí**.
 
-### 1.4.3. Pseudocode
+### 1.4.3. Mã giả
 
 ```text
 function COVARIANCE_STEP(P, theta, dl, dr):        # call before theta is updated
@@ -416,7 +421,7 @@ $$
 \end{aligned}
 $$
 
-### 1.5.3. Pseudocode
+### 1.5.3. Mã giả
 
 ```text
 procedure CALIBRATE:

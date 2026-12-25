@@ -46,6 +46,7 @@ clone pouya-mansournia/ros2-zero-to-robot ros2-zero-to-robot 8948f1ad37636d5766b
 
 | Đường dẫn | Nội dung |
 |---|---|
+| `docs/roadmap.md` | Lộ trình 12 tuần, 6 tầng, 21 bước: thứ tự đọc của cả sách |
 | `docs/00_audit_inventory.md` | Kiểm kê 3 repo và website |
 | `docs/book/` | Các chương giáo trình |
 | `docs/mujoco/` | Mô phỏng MuJoCo |
@@ -53,7 +54,7 @@ clone pouya-mansournia/ros2-zero-to-robot ros2-zero-to-robot 8948f1ad37636d5766b
 | `docs/amr_research/` | Nghiên cứu chuyên sâu về AMR |
 | `docs/scripts/` | Script chạy được dùng trong sách và công cụ kiểm tra |
 
-Thêm trang mới thì phải thêm vào `nav` trong `mkdocs.yml`.
+Thêm trang mới thì phải thêm vào `nav` trong `mkdocs.yml`, đúng tầng theo kiến thức cần có trước. Bài học thì đánh số bước lại ở ba nơi: `nav`, khung `!!! abstract "Bước n/21 · Tầng t"` ngay dưới tiêu đề trang, và `docs/roadmap.md`. Mã mục (01.x, 1.x, R1.x, N1.x) là địa chỉ, không đổi. Tiêu đề viết tiếng Việt, trừ thuật ngữ.
 
 ## 5. Kiểm tra trước khi commit
 
@@ -61,11 +62,13 @@ Thêm trang mới thì phải thêm vào `nav` trong `mkdocs.yml`.
 pip install -r requirements-docs.txt
 mkdocs build --strict
 python3 docs/scripts/check_references.py
+python3 docs/scripts/check_path.py
 pip install numpy pytest && python3 -m pytest -q docs/scripts
 ```
 
 - Code trong chương chèn từ `docs/scripts/` bằng `--8<-- "docs/scripts/<file>.py:<section>"`, không chép tay, để đoạn in trong sách luôn là đoạn đã test.
 - `check_references.py` kiểm tra mọi đường dẫn `_references/...` đã trích có tồn tại và số dòng nằm trong file.
+- `check_path.py` kiểm tra số bước trong `mkdocs.yml`, khung đầu trang và `docs/roadmap.md` khớp nhau.
 - `docs/repos/yaml_parameters.md` do `docs/scripts/gen_yaml_appendix.py` sinh ra (cần PyYAML): không sửa tay.
 
 ## 6. Quy trình

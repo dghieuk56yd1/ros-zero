@@ -1,16 +1,17 @@
-# Scripts
+# Code chạy kèm sách
 
 Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ thư mục gốc của repo.
 
 | Script | Việc |
 |---|---|
 | [`check_references.py`](check_references.py) | Kiểm tra mọi đường dẫn `_references/...` đã trích có tồn tại, số dòng nằm trong file |
+| [`check_path.py`](check_path.py) | Kiểm tra thứ tự 21 bước khớp nhau giữa `mkdocs.yml`, khung đầu trang và [lộ trình](../roadmap.md) |
 | [`gen_yaml_appendix.py`](gen_yaml_appendix.py) | Sinh [phụ lục tham số YAML](../repos/yaml_parameters.md) (cần PyYAML) |
-| [`ros_env.sh`](ros_env.sh) | Nạp ROS 2 và workspace an toàn trong script, dùng ở [01. Linux](../01_linux_ubuntu_from_zero.md) (`source`, không chạy trực tiếp) |
+| [`ros_env.sh`](ros_env.sh) | Nạp ROS 2 và workspace an toàn trong script, dùng ở [Linux từ số 0](../01_linux_ubuntu_from_zero.md) (`source`, không chạy trực tiếp) |
 | [`run_robot.sh`](run_robot.sh) | Chạy nhiều node, một node chết thì dừng hết, không để lại node mồ côi |
 | [`amr-bringup.service`](amr-bringup.service) | Dịch vụ `systemd` chạy bringup của repo A khi khởi động máy |
 | [`99-robot-serial.rules`](99-robot-serial.rules) | Luật `udev` cho `/dev/esp32_base`, `/dev/lidar` |
-| [`two_robots.launch.py`](two_robots.launch.py) | Hai robot trong một launch file, dùng ở [02. ROS 2 CLI](../02_ros2_cli_from_zero.md) (cần package của repo A) |
+| [`two_robots.launch.py`](two_robots.launch.py) | Hai robot trong một launch file, dùng ở [Dòng lệnh ROS 2](../02_ros2_cli_from_zero.md) (cần package của repo A) |
 | [`fake_esp32_base.py`](fake_esp32_base.py) | ESP32 giả của repo A: cùng topic, QoS, frame và gói LiDAR UDP, gây được 4 lỗi để tập chẩn đoán (cần ROS 2 Humble) |
 | [`dds_probe.py`](dds_probe.py) | Đo tỉ lệ mất và độ trễ message giữa hai máy (cần ROS 2 Humble) |
 | [`cyclonedds_wifi.xml`](cyclonedds_wifi.xml), [`fastdds_wifi.xml`](fastdds_wifi.xml) | Cấu hình DDS cho robot trên Wi-Fi |
@@ -29,7 +30,7 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`ch03_laser_geometry.cpp`](ch03_laser_geometry.cpp) | Kiểm tra khi nào `laser_geometry` bù chuyển động (cần ROS 2 Humble) |
 | [`estimation_ekf2d.py`](estimation_ekf2d.py) | Code và số liệu của [03. Ước lượng và định vị](../book/03_estimation_localization.md): EKF 2D encoder + IMU so với dead-reckoning, UKF, ESKF, ICP, NDT (cần numpy, chạy khoảng 40 s) |
 | [`test_estimation_ekf2d.py`](test_estimation_ekf2d.py) | Test cho file 03; phần đối chiếu cần `ahrs`, `small_gicp` hoặc `robot_localization`, thiếu thì bỏ qua |
-| [`particle_filter_mcl.py`](particle_filter_mcl.py) | Code và số liệu của [mục 03.9. Particle Filter và MCL](../book/03_estimation_localization.md#mcl): số hạt hiệu dụng, resample, beam model và EM, phục hồi khi bị bế đi (cần numpy, chạy khoảng 80 s) |
+| [`particle_filter_mcl.py`](particle_filter_mcl.py) | Code và số liệu của [mục 03.9. Bộ lọc hạt và MCL](../book/03_estimation_localization.md#mcl): số hạt hiệu dụng, resample, beam model và EM, phục hồi khi bị bế đi (cần numpy, chạy khoảng 80 s) |
 | [`test_particle_filter_mcl.py`](test_particle_filter_mcl.py) | Test cho mục 03.9, chỉ cần numpy |
 | [`ch04_amcl.py`](ch04_amcl.py) | Code và số liệu của [chương 4](../book/04_amcl.md) (cần numpy, chạy khoảng 1 phút) |
 | [`test_ch04_amcl.py`](test_ch04_amcl.py) | Test cho chương 4, gồm đối chiếu với thư viện và node `nav2_amcl` |
@@ -57,7 +58,7 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 | [`test_mujoco_ros2_bridge.py`](test_mujoco_ros2_bridge.py) | Test cho bridge, API và `mujoco_robots.py`, không cần ROS |
 | [`mujoco_sysid.py`](mujoco_sysid.py) | Code và số liệu của [MuJoCo 04](../mujoco/04_sim_to_real_sysid.md): khớp ma sát, quán tính, trễ; Allan variance; domain randomization (cần numpy, mujoco, chạy khoảng 10 s) |
 | [`test_mujoco_sysid.py`](test_mujoco_sysid.py) | Test cho `mujoco_sysid.py` |
-| [`bench_metrics.py`](bench_metrics.py) | Metric chuẩn dùng chung cho giao thức đo ở [Phân tích repo](../repos/index.md): ATE, RPE, vọt lố, thời gian ổn định, jitter, khoảng tin cậy tỉ lệ thành công (cần numpy) |
+| [`bench_metrics.py`](bench_metrics.py) | Metric chuẩn dùng chung cho giao thức đo ở [Ba robot thật](../repos/index.md): ATE, RPE, vọt lố, thời gian ổn định, jitter, khoảng tin cậy tỉ lệ thành công (cần numpy) |
 | [`test_bench_metrics.py`](test_bench_metrics.py) | Test cho `bench_metrics.py` |
 | [`repo_a_drive_lab.py`](repo_a_drive_lab.py), [`amr_slew.h`](amr_slew.h) | Số liệu của [Repo 1](../repos/01_esp32_4wd_amr_deep_dive.md): giới hạn, tăng tốc, trễ, costmap, EKF; bộ giới hạn gia tốc cho firmware (cần numpy, g++, `_references/`) |
 | [`test_repo_a_drive_lab.py`](test_repo_a_drive_lab.py) | Test cho file trên |
@@ -78,6 +79,8 @@ python3 -m pytest -q docs/scripts
 ```
 
 Thêm `pip install mujoco` để chạy cả test MuJoCo. Máy không có màn hình thì đặt `MUJOCO_GL=egl` trước lệnh `pytest`.
+
+File `pytest.ini` ở gốc repo tắt plugin `launch_testing` của ROS 2: plugin này import mọi file test khi thu thập, nên máy có ROS 2 mà thiếu `mujoco` thì cả lượt chạy dừng với lỗi `found no collectors`.
 
 Không có Ubuntu 22.04 thì có thể chạy phần cần ROS 2 bằng gói Humble của RoboStack, cài qua [micromamba](https://mamba.readthedocs.io/). Đây là môi trường đã dùng để kiểm chứng file 01 và chương 3, 4:
 

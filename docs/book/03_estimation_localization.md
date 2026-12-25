@@ -1,5 +1,10 @@
 # 03. Ước lượng trạng thái và định vị
 
+!!! abstract "Bước 9/21 · Tầng 3: Thuật toán tổng quát"
+    - **Cần có trước**: công thức Bayes và bộ lọc hạt ([Bước 7](04_amcl.md)), covariance ([Bước 4](01_diff_drive_odometry.md)). Mục 03.5 cần [mục 01.5](01_architecture_dds_tf2.md#geometry).
+    - **Học xong làm được**: ghép encoder, IMU và LiDAR bằng EKF, chọn $Q$, $R$, loại phép đo xấu.
+    - **Nối sang bước sau**: khớp vòng quét ở mục 03.8 là viên gạch để dựng bản đồ ở Bước 10.
+
 Không cảm biến nào cho biết thẳng robot đang ở đâu. Encoder trượt, gyro trôi, accelerometer lẫn gia tốc của xe, LiDAR chỉ thấy tường. Chương này xây bộ công cụ để gộp chúng: bộ lọc Kalman và các biến thể, bộ lọc hướng IMU, sai số tích phân, ghép vòng quét (scan matching) và bộ lọc hạt để định vị trên bản đồ.
 
 !!! info "Mức kiểm chứng"
@@ -46,7 +51,7 @@ Hai cảm biến nói hai điều khác nhau thì tin ai? Lấy trung bình là 
 
 [AMCL](04_amcl.md) trả lời bằng 500 đến 2000 hạt cho 3 biến. Với 15 biến của `robot_localization`, số hạt cần thiết tăng theo hàm mũ. Phân phối Gauss chỉ cần giữ một vector trung bình và một ma trận.
 
-### 03.1.2. Mental model
+### 03.1.2. Hình dung
 
 Bạn đi trong nhà tối. Mỗi bước chân làm bạn **kém chắc chắn** hơn về vị trí. Mỗi lần chạm tay vào tường, bạn **chắc chắn hơn**. Mọi bộ lọc trong chương đều là vòng lặp hai nhịp này.
 
@@ -95,7 +100,7 @@ $$
 
 Hai công thức covariance ở mục 1.4 là trường hợp riêng của dòng này. Phần bị bỏ là số hạng bậc hai: trung bình thật của thành phần $i$ lệch thêm khoảng $\tfrac12\operatorname{tr}(\nabla^2f_i\,\Sigma)$. Tuyến tính hóa hỏng khi độ bất định đủ lớn để hàm **cong rõ rệt** trong phạm vi một sigma.
 
-### 03.1.4. Pseudocode và code
+### 03.1.4. Mã giả và code
 
 ```text
 function BAYES_STEP(bel, u, z):
@@ -162,7 +167,7 @@ Các điểm thật nằm trên cung tròn bán kính 3 m. $J\Sigma J^\top$ thay
 
 Nhịp hiệu chỉnh của Bayes viết cho nhiều biến và nhiều cảm biến khác đơn vị (m, rad/s) cần một công thức ma trận duy nhất. Kalman cho đúng công thức đó, tối ưu theo nghĩa phương sai nhỏ nhất, với chi phí cố định mỗi bước.
 
-### 03.2.2. Mental model
+### 03.2.2. Hình dung
 
 Innovation $\boldsymbol\nu$ là **mức ngạc nhiên**: phép đo khác dự đoán bao nhiêu. Độ lợi $K$ là **tỉ lệ nghe theo**: cảm biến càng tốt so với dự đoán thì $K$ càng gần 1.
 
@@ -224,7 +229,7 @@ NIS (normalized innovation squared) trung bình phải bằng $m$. Lớn hơn nh
 | 2 | 5.99 | 9.21 | 13.82 |
 | 3 | 7.81 | 11.34 | 16.27 |
 
-### 03.2.4. Pseudocode và code
+### 03.2.4. Mã giả và code
 
 ```text
 predict:  x <- F x + u;  P <- F P F' + Q
@@ -280,13 +285,13 @@ Không, với hệ tuyến tính. $P$, $S$, $K$ chỉ phụ thuộc $F,H,Q,R$ n�
 Kỳ vọng là 2. Innovation thật nhỏ hơn nhiều so với $S$, tức $R$ hoặc $Q$ khai quá lớn. Giảm $R$ về mức đo được khi đứng yên trước, rồi mới giảm $Q$.
 </details>
 
-## 03.3. Extended Kalman Filter và Joseph form {#ekf}
+## 03.3. Bộ lọc Kalman mở rộng (EKF) và dạng Joseph {#ekf}
 
 ### 03.3.1. Tại sao cần
 
 Robot rẽ là hệ phi tuyến: $\dot x=v\cos\theta$. KF không dùng được. Ngoài ra repo A chỉ có encoder, và encoder sai hệ thống khi xoay vì $L$ hiệu dụng khác giá trị nạp trong firmware ([mục 1.5](01_diff_drive_odometry.md#calibration)). Tài liệu của repo A đề xuất thêm IMU và `robot_localization` (`_references/esp32-4wd-amr-ros2-humble/buoi/buoi12_van_hanh_va_trinh_bay.md:63`), chân I2C đã để dành (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/README.md:62`). Bộ lọc dưới đây là phần đó, viết từ đầu: `[Đề xuất mới - chưa có trong repo gốc]`.
 
-### 03.3.2. Mental model
+### 03.3.2. Hình dung
 
 EKF thay đường cong bằng **tiếp tuyến tại chỗ đang đứng**, rồi chạy KF trên tiếp tuyến đó. Đứng gần đúng chỗ thì tiếp tuyến sát đường cong. Đứng sai xa thì tiếp tuyến chỉ sai hướng.
 
@@ -336,7 +341,7 @@ $F_{1:3}$ là ba hàng đầu của $F=\partial f/\partial\mathbf x$; bốn hàn
 
 **Joseph form.** Trong EKF, $K$ không bao giờ đúng tuyệt đối: $H$ là xấp xỉ, `float32` làm tròn, có người kẹp $K$ bằng tay. Joseph form cộng hai số hạng dạng $APA^\top$ và $KRK^\top$. Cả hai **đối xứng và nửa xác định dương với mọi $K$**, nên tổng cũng vậy. Dạng ngắn là một hiệu, và hiệu có thể ra âm.
 
-### 03.3.4. Pseudocode và code
+### 03.3.4. Mã giả và code
 
 ```text
 every dt = 20 ms:
@@ -445,13 +450,13 @@ Gốc `odom` được **định nghĩa** là chỗ robot bật máy, nên pose b
 Với KF tuyến tính và nhiễu hai cảm biến độc lập: không, vì thông tin cộng lại không phụ thuộc thứ tự. Với EKF có khác chút ít do điểm tuyến tính hóa khác, và khác rõ ở gating: chạy gyro trước làm $P_{\omega\omega}$ nhỏ, nên encoder trượt bị phát hiện dễ hơn.
 </details>
 
-## 03.4. Unscented Kalman Filter {#ukf}
+## 03.4. Bộ lọc Kalman unscented (UKF) {#ukf}
 
 ### 03.4.1. Tại sao cần
 
 Mục 03.1.5 cho thấy tuyến tính hóa hỏng khi bất định lớn. Ngoài ra có những $h$ khó lấy đạo hàm bằng tay. UKF bỏ Jacobian: nó **thử** hàm tại vài điểm chọn trước.
 
-### 03.4.2. Mental model
+### 03.4.2. Hình dung
 
 Thay vì đo độ dốc tại một điểm rồi suy ra cả vùng, cử $2n+1$ trinh sát đứng quanh vùng bất định, cho mỗi người đi qua hàm thật, rồi tính lại trung bình và hiệp phương sai từ nơi họ đến.
 
@@ -492,7 +497,7 @@ $$
 
 **Hiệu chỉnh** không cần $H$: $K=C_{xz}S^{-1}$ với $C_{xz}=\sum w_i^c(\mathcal X_i-\bar{\mathbf x})(\mathcal Z_i-\bar{\mathbf z})^\top$ và $P^+=P^--KSK^\top$. Khi $h$ tuyến tính, $C_{xz}=PH^\top$ và UKF trùng KF (có test).
 
-### 03.4.4. Pseudocode và code
+### 03.4.4. Mã giả và code
 
 ```text
 X, wm, wc <- sigma_points(x, P)
@@ -545,7 +550,7 @@ Các điểm $\pm\mathbf a_i$ là sai phân trung tâm với bước bằng $\sq
 Hạt lấy ngẫu nhiên, số lượng lớn, biểu diễn được phân phối nhiều đỉnh. Sigma points chọn cố định, chỉ $2n+1$ điểm, và kết quả vẫn bị ép về **một** Gauss. Robot bị nhấc đi (hai giả thuyết) thì UKF không biểu diễn được.
 </details>
 
-## 03.5. Error-State Kalman Filter trên SO(3) {#eskf}
+## 03.5. Bộ lọc Kalman trạng thái sai số (ESKF) trên SO(3) {#eskf}
 
 ### 03.5.1. Tại sao cần
 
@@ -556,7 +561,7 @@ Hướng 3D có 3 bậc tự do, nhưng mọi cách viết đều vướng:
 
 ESKF giữ hướng bằng ma trận quay hoặc quaternion, và chỉ lọc **sai số nhỏ**, vốn luôn là 3 số.
 
-### 03.5.2. Mental model
+### 03.5.2. Hình dung
 
 Bản đồ thế giới là mặt cầu nhưng bản đồ thành phố vẽ phẳng vẫn đủ đúng. ESKF đi trên mặt cầu (trạng thái danh định), còn mỗi lần tính toán xác suất thì trải một **tờ giấy phẳng** ngay tại chỗ đứng (sai số $\delta\boldsymbol\theta$).
 
@@ -610,7 +615,7 @@ $[\hat{\mathbf g}]_\times\hat{\mathbf g}=0$: xoay quanh trục đứng không đ
 
 **Đặt lại.** Sau khi tiêm $\mathbf d=\delta\hat{\boldsymbol\theta}$, sai số được đo từ hướng mới: $\operatorname{Exp}(\delta\boldsymbol\theta^{new})=\operatorname{Exp}(\mathbf d)^\top\operatorname{Exp}(\delta\boldsymbol\theta)$. Đạo hàm tại $\delta\boldsymbol\theta=\mathbf d$ là $J\approx I-\frac12[\mathbf d]_\times$, nên $P\leftarrow JPJ^\top$.
 
-### 03.5.4. Pseudocode và code
+### 03.5.4. Mã giả và code
 
 ```text
 predict:  w <- gyro - b;  R <- R Exp(w dt);  P <- F P F' + Q
@@ -669,13 +674,13 @@ $P$ mô tả sai số, và sai số hướng là 3 số $\delta\boldsymbol\theta
 Đứng yên cho biết $\boldsymbol\omega=0$, nên gyro đọc thẳng $\mathbf b+\mathbf n$. Phần dư $\boldsymbol\omega_m-\hat{\mathbf b}=\delta\mathbf b+\mathbf n$ chỉ chứa sai số bias. Nó sửa được hướng gián tiếp nhờ phần tử chéo của $P$.
 </details>
 
-## 03.6. Bộ lọc hướng IMU: complementary, Mahony, Madgwick {#imu}
+## 03.6. Bộ lọc hướng IMU: bộ lọc bù, Mahony, Madgwick {#imu}
 
 ### 03.6.1. Tại sao cần
 
 ESKF cần ma trận $6\times6$. Vi điều khiển nhỏ chỉ cần roll, pitch thì có cách rẻ hơn hàng chục lần. Muốn dùng đúng phải hiểu vì sao từng cảm biến một mình đều hỏng.
 
-### 03.6.2. Mental model
+### 03.6.2. Hình dung
 
 - **Gyro** là người đếm bước giỏi nhưng la bàn trong đầu lệch dần: đúng trong vài giây, sai sau vài phút.
 - **Accelerometer** là dây dọi: đúng về lâu dài, nhưng xe tăng tốc thì dây dọi nghiêng theo.
@@ -756,7 +761,7 @@ $$
 
     $\beta$ là tốc độ sửa tối đa (1/s). Gyro sai $\mathbf b$ làm $\dot q$ sai $\frac12\|\mathbf b\|$, nên cần $\beta\ge\frac12\|\mathbf b\|$. Với sai số bằng nhau $b$ ở ba trục: $\beta=\frac{\sqrt3}2b$; 0.5°/s cho $\beta=0.0076$.
 
-### 03.6.4. Pseudocode và code
+### 03.6.4. Mã giả và code
 
 ```text
 every IMU sample:
@@ -833,7 +838,7 @@ Trạng thái dừng có $\mathbf e=0$, nên tốc độ dùng để tích phân
 
 Ba câu hỏi thường bị trộn làm một: tích phân bằng RK4 có hết trôi không, sai số đến từ đâu, và phải điền số mấy vào `covariance`. Trả lời sai câu cuối thì `robot_localization` tin nhầm cảm biến mà không báo lỗi gì.
 
-### 03.7.2. Mental model
+### 03.7.2. Hình dung
 
 Tính lương bằng bảng tính chính xác đến 10 chữ số không giúp gì nếu bảng chấm công ghi sai giờ. Bộ tích phân là bảng tính; bán kính bánh, khoảng cách bánh và trượt là bảng chấm công.
 
@@ -892,7 +897,7 @@ Phải thổi phồng phương sai lên $T/dt$ lần, thường là 50 đến 15
 
 **`robot_localization` nhận gì.** Trạng thái 15 biến theo thứ tự $(x,y,z,\phi,\theta,\psi,v_x,v_y,v_z,\omega_x,\omega_y,\omega_z,a_x,a_y,a_z)$. **Không có bias gyro.** Bảng `_config` 15 cờ chọn biến lấy từ từng topic; phương sai lấy từ đường chéo `covariance` trong message.
 
-### 03.7.4. Pseudocode và code
+### 03.7.4. Mã giả và code
 
 === "Bộ tích phân"
 
@@ -1008,13 +1013,13 @@ Chạy cùng quỹ đạo $D$ ít nhất 10 lần. Lấy **phương sai của đ
 Bánh thường không trượt ngang, nên $v_y=0$ là ràng buộc vật lý. Không đưa vào thì $v_y$ là biến tự do, phương sai tăng mãi và pose có thể trôi ngang.
 </details>
 
-## 03.8. Scan matching: ICP, GICP, NDT {#scan-matching}
+## 03.8. Khớp vòng quét (scan matching): ICP, GICP, NDT {#scan-matching}
 
 ### 03.8.1. Tại sao cần
 
 Encoder trượt thì odometry sai, nhưng tường không di chuyển. So hai vòng quét liên tiếp cho biết xe đã đi đâu mà không cần bánh xe. Đây là khối xây của mọi hệ SLAM ở [chương 04](04_slam_mapping.md). Repo A và B không tự viết scan matching: `[Đề xuất mới - chưa có trong repo gốc]`. Khác với likelihood field của [AMCL](04_amcl.md#433-mo-hinh-o-likelihood-field), ở đây không có bản đồ và cần **một** lời giải chính xác thay vì điểm số cho từng hạt.
 
-### 03.8.2. Mental model
+### 03.8.2. Hình dung
 
 Hai tấm phim trong suốt in hai vòng quét. Xoay và trượt tấm trên cho tới khi các bức tường chồng khít. ICP làm việc này bằng cách lặp: "mỗi điểm chọn điểm gần nhất làm bạn", rồi "dời tấm phim để gần bạn nhất".
 
@@ -1065,7 +1070,7 @@ $$
 
 **Suy biến.** $H$ cho biết hướng nào được ràng buộc. Trong hành lang, mọi $\mathbf n$ vuông góc trục hành lang, nên $\mathbf u^\top H\mathbf u\approx0$ với $\mathbf u$ dọc hành lang: trượt dọc không tốn gì. Kiểm tra trị riêng nhỏ nhất của $H/N$.
 
-### 03.8.4. Pseudocode và code
+### 03.8.4. Mã giả và code
 
 ```text
 function REGISTER(P, Q, T0):
@@ -1166,7 +1171,7 @@ Hướng xoay. Mọi pháp tuyến đi qua tâm nên $\mathbf n\cdot\partial\mat
 Không. Trong hành lang, trượt dọc bất kỳ đoạn nào cũng cho tổng bằng 0. Tổng sai số nhỏ chỉ nói "khít", không nói "duy nhất".
 </details>
 
-## 03.9. Particle Filter và Monte Carlo Localization {#mcl}
+## 03.9. Bộ lọc hạt và định vị Monte Carlo (MCL) {#mcl}
 
 [Chương 4. AMCL](04_amcl.md) đã có: công thức cập nhật hạt, mô hình chuyển động, likelihood field, công thức KLD, cách `nav2_amcl` tính trọng số và phục hồi, bảng chỉnh tham số. Mục này **không lặp lại** mà trả lời các câu hỏi phía sau: vì sao cần nhiều hạt đến thế, resample kiểu nào, khi nào nên dùng beam model, và vì sao cơ chế phục hồi chuẩn hay thất bại. Phần code là `[Đề xuất mới - chưa có trong repo gốc]`.
 
@@ -1176,7 +1181,7 @@ Không. Trong hành lang, trượt dọc bất kỳ đoạn nào cũng cho tổn
 
 Giá phải trả là số hạt. Chọn sai số hạt, sai kiểu resample hay sai cơ chế phục hồi thì robot lạc mà vẫn báo rất tự tin.
 
-### 03.9.2. Mental model
+### 03.9.2. Hình dung
 
 Thả 2000 người bịt mắt vào tòa nhà, mỗi người cầm bản đồ và **tin** mình ở một chỗ. Mỗi lần robot đi, tất cả cùng bước (có lảo đảo). Mỗi lần LiDAR đo, ai thấy số đo khớp bản đồ thì được nhân bản, ai không khớp thì bị loại.
 
@@ -1263,7 +1268,7 @@ MCL dùng $q=p(\mathbf x_t\mid\mathbf x_{t-1},\mathbf u_t)$ vì dễ lấy mẫu
 
 Với systematic, trọng số bằng nhau thì mỗi hạt được chép đúng một lần: không mất ai. Vì vậy có hai lớp bảo vệ: dùng systematic, và chỉ resample khi $N_{eff}<\frac n2$.
 
-**Bước 5. KLD, phần còn thiếu của chứng minh.** [Mệnh đề 3, chương 4](04_amcl.md#434-resample-va-kld-sampling) dùng hai kết quả có sẵn. Đây là lý do chúng đúng.
+**Bước 5. KLD, phần còn thiếu của chứng minh.** [Mệnh đề 3, chương 4](04_amcl.md#resampling) dùng hai kết quả có sẵn. Đây là lý do chúng đúng.
 
 - **Vì sao $2n\,\mathrm{KL}\to\chi^2_{k-1}$.** Gọi $\hat p_j=p_j+\delta_j$ là tần suất ở ngăn $j$, $\sum\delta_j=0$. Khai triển $\ln(1+x)\approx x-\frac{x^2}2$:
 
@@ -1334,7 +1339,7 @@ Khi $\nu=1$, tỉ lệ bơm lớn vừa đủ để xóa sạch lợi thế củ
 
 **Bơm bao lâu thì trúng.** Mỗi lần bơm $np$ hạt, xác suất chưa trúng sau $J$ lần là $(1-\beta)^{npJ}\approx e^{-npJ\beta}$. Muốn trúng với xác suất $1-\epsilon$ cần $npJ\ge\dfrac{\ln(1/\epsilon)}\beta$.
 
-### 03.9.4. Pseudocode và code
+### 03.9.4. Mã giả và code
 
 ```text
 function MCL_STEP(particles, log_w, odom change, scan):
@@ -1529,7 +1534,7 @@ Bản đồ lệch làm mọi tia chạm cùng bức tường sai giống nhau, 
 
 Chọn thừa thì ESP32 lỡ nhịp PID 50 Hz. Chọn thiếu thì robot xoay lệch mà không biết.
 
-### 03.10.2. Mental model
+### 03.10.2. Hình dung
 
 ```mermaid
 flowchart TB

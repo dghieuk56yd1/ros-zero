@@ -1,9 +1,14 @@
 # AMR 1. Nâng cấp thuật toán cho cấu hình 4WD
 
+!!! abstract "Bước 20/21 · Tầng 6: Nâng cấp và nghiên cứu"
+    - **Cần có trước**: [Bước 17](../repos/01_esp32_4wd_amr_deep_dive.md), EKF ([mục 03.3](../book/03_estimation_localization.md#ekf)), bộ bám đường ([mục 05.5](../book/05_planning_control.md#tracking)). Nên chạy xong baseline Nav2 của [khóa Udemy](../roadmap.md#udemy).
+    - **Học xong làm được**: biết mỗi nâng cấp mang lại bao nhiêu milimét, và cái nào không đáng làm.
+    - **Nối sang bước sau**: ở đây giữ bánh, đổi thuật toán. Bước 21 đổi luôn loại bánh.
+
 Trang này trả lời một câu: từ một cấu hình Nav2 chuẩn, sửa cái gì thì được bao nhiêu? Mỗi nâng cấp được đo riêng, trên cùng một bài chạy, rồi cộng dồn thành bảng ablation ở [N1.9](#ablation).
 
 !!! danger "Tiền đề phải nói trước: repo gốc không phải 4WD"
-    Tên repo có chữ "4wd" nhưng code chỉ lái **hai** bánh vi sai, bánh thứ ba là bánh tự lựa (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:3-4`, `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:35-36`; xem [Repo 1](../repos/01_esp32_4wd_amr_deep_dive.md#architecture)). Vì vậy toàn bộ phần "4WD skid-steer" dưới đây là `[Đề xuất mới - chưa có trong repo gốc]`: giữ nguyên $r=0.055$ m, $L=0.223$ m của repo, **giả định** thêm cầu bánh thứ hai cách 0.16 m, khối lượng 3.0 kg, $\mu=0.6$.
+    Tên repo có chữ "4wd" nhưng code chỉ lái **hai** bánh vi sai, bánh thứ ba là bánh tự lựa (`_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:3-4`, `_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:52-53`; xem [Repo 1](../repos/01_esp32_4wd_amr_deep_dive.md#architecture)). Vì vậy toàn bộ phần "4WD skid-steer" dưới đây là `[Đề xuất mới - chưa có trong repo gốc]`: giữ nguyên $r=0.055$ m, $L=0.223$ m của repo, **giả định** thêm cầu bánh thứ hai cách 0.16 m, khối lượng 3.0 kg, $\mu=0.6$.
 
 !!! info "Mức kiểm chứng"
     - **Đã chạy**: mọi con số trong các bảng, từ [`amr_upgrades_lab.py`](../scripts/amr_upgrades_lab.py) và [`amr_lowlevel_lab.py`](../scripts/amr_lowlevel_lab.py), có 17 test.
@@ -17,7 +22,7 @@ python3 docs/scripts/amr_upgrades_lab.py ablation              # bảng tổng: 
 python3 docs/scripts/amr_lowlevel_lab.py                       # động cơ, pin, FreeRTOS: 3 giây
 ```
 
-## N1.1. Hai mốc: baseline kiểu khóa học và phần vượt ra ngoài {#baseline}
+## N1.1. Hai mốc: cấu hình chuẩn kiểu khóa học (baseline) và phần vượt ra ngoài {#baseline}
 
 **Tại sao cần.** Không tách hai phần thì không biết mình đang học cách **dùng** Nav2 hay cách **sửa** nó. Khóa [ROS 2 Nav2 (Navigation 2 Stack)](https://www.udemy.com/course/ros2-nav2-stack/) của Edouard Renard dạy phần thứ nhất: cài đặt, lập bản đồ bằng SLAM, dẫn đường trên bản đồ đó, chạy trong Gazebo. Đây là bước phải làm trước.
 
@@ -69,7 +74,7 @@ Vì với xe trượt, chỉ riêng việc thay $L$ bằng $\chi L$ đã giảm 
 
 **Tại sao cần.** Xe 4 bánh cố định không thể quay mà không trượt. Encoder đo mặt lốp, không đo thân xe. Dùng công thức vi sai với $L$ hình học, xe báo quay 90° trong khi thật chỉ quay 62°.
 
-**Mental model.** Mỗi dải bánh trái, phải là một bánh ảo **không trượt**, nằm **ra ngoài** bánh thật. Xe quay quanh một điểm, và ba con số nói bánh ảo và điểm đó ở đâu.
+**Hình dung.** Mỗi dải bánh trái, phải là một bánh ảo **không trượt**, nằm **ra ngoài** bánh thật. Xe quay quanh một điểm, và ba con số nói bánh ảo và điểm đó ở đâu.
 
 ```mermaid
 flowchart LR
@@ -277,7 +282,7 @@ Từ bộ lọc. EMA với $\alpha=0.5$ ở 50 Hz (`_references/esp32-4wd-amr-ro
 
 **Tại sao cần.** Mô hình ICR chỉ mô tả trượt **bình thường**. Vướng gờ thảm, bánh trái lên vệt nước thì encoder vẫn đếm đều đặn những mét không có thật.
 
-**Mental model.** IMU là người kể chuyện nhanh nhưng hay trôi. Encoder là nhân chứng chính xác nhưng đôi khi nói dối. Bộ lọc nghe IMU để **dự đoán**, rồi hỏi: lời khai của encoder có nằm trong khoảng tin được không?
+**Hình dung.** IMU là người kể chuyện nhanh nhưng hay trôi. Encoder là nhân chứng chính xác nhưng đôi khi nói dối. Bộ lọc nghe IMU để **dự đoán**, rồi hỏi: lời khai của encoder có nằm trong khoảng tin được không?
 
 ```mermaid
 flowchart TB
@@ -607,7 +612,7 @@ Thời điểm được chọn để va chạm chắc xảy ra nếu xe không p
 0.4 m, bằng đúng tổng bán kính 0.38 m: dự đoán ở cuối tầm nhìn gần như vô nghĩa. Nới bán kính theo thời gian, $\rho(t)=\rho_0+k\sigma_vt$, và cắt ngoại suy ở khoảng 1 đến 1.5 s.
 </details>
 
-## N1.8. Controller: RPP, MPPI, NMPC trên tốc độ bánh {#controllers}
+## N1.8. Bộ bám đường: RPP, MPPI, NMPC trên tốc độ bánh {#controllers}
 
 **Mốc**: chọn và chỉnh plugin thuộc khóa học. NMPC đặt ẩn là tốc độ bánh là phần vượt.
 
@@ -619,7 +624,7 @@ $$
 
 một hình **thoi** trong mặt phẳng $(v,\omega)$. Với xe trượt, $\alpha_w=\chi L$ lớn hơn nên hình thoi hẹp hơn. Góc của hình chữ nhật nằm ngoài hình thoi: controller xin một cung, bánh bão hòa, xe đi cung khác.
 
-**Mental model.** Đổi ẩn. Nếu controller chọn thẳng $\mathbf u=(u_l,u_r)$ thì giới hạn bánh lại là **hình hộp**, còn mô hình trượt chui vào động học qua ma trận ICR.
+**Hình dung.** Đổi ẩn. Nếu controller chọn thẳng $\mathbf u=(u_l,u_r)$ thì giới hạn bánh lại là **hình hộp**, còn mô hình trượt chui vào động học qua ma trận ICR.
 
 **Bài toán** với $N=15$ bước, $T=0.1$ s:
 
@@ -692,7 +697,7 @@ controller_server:
 Với trọng số nhỏ, tiến độ dọc đường thắng: xe cắt góc cua, lệch 406 mm RMS. Ở mục 05.5 cần dễ dãi để né cột chắn. Trọng số không có giá trị "đúng" chung, nó là câu trả lời cho "được phép rời đường bao xa".
 </details>
 
-## N1.9. Bảng ablation {#ablation}
+## N1.9. Thêm từng phần một thì được bao nhiêu (ablation) {#ablation}
 
 **Tại sao cần.** Bật tất cả cùng lúc rồi thấy tốt hơn thì không biết cái nào có ích. Ablation cộng từng thứ một.
 

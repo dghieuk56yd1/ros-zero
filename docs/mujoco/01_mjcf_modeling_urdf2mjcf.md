@@ -1,4 +1,9 @@
-# 01. Mô hình MJCF và chuyển đổi URDF
+# MuJoCo 01. Mô hình MJCF và chuyển đổi URDF
+
+!!! abstract "Bước 13/21 · Tầng 4: Mô phỏng"
+    - **Cần có trước**: URDF ([mục 01.7](../book/01_architecture_dds_tf2.md#urdf)), ma trận khối lượng ([mục 02.7](../book/02_kinematics_dynamics.md#dynamics)). Nên xong khóa Udemy về [TF và URDF](../roadmap.md#udemy).
+    - **Học xong làm được**: chuyển URDF của repo A và C sang MJCF mà quán tính vẫn đúng.
+    - **Nối sang bước sau**: robot đã đúng **hình**. Bước 14 làm cho nó chạm đất đúng.
 
 Một mô phỏng sai thường không sai ở bộ giải, mà ở file mô hình: một link nặng 33 g mang quán tính của khối hộp 13 cm, một cái khay bị bọc kín bằng bao lồi, một robot di động quên khớp tự do nên bị hàn chặt vào thế giới. Trang này đi từ con số 0 đến một file MJCF đúng cho ba robot trong `_references/`.
 
@@ -31,7 +36,7 @@ python3 -m pytest -q docs/scripts/test_mujoco_urdf2mjcf.py
 
 Trong Gazebo, robot là một đống đối tượng C++ có trạng thái bên trong. MuJoCo chỉ có **hai khối dữ liệu phẳng**: `mjModel` không đổi khi chạy, `mjData` chứa mọi thứ thay đổi. Hiểu ranh giới này là hiểu cách chạy 1000 bản mô phỏng song song (một model, 1000 data), cách tua lại thời gian (chép lại vài mảng), và vì sao sửa khối lượng giữa chừng phải cẩn thận.
 
-### 01.1.2. Mental model
+### 01.1.2. Hình dung
 
 `mjModel` là **bản vẽ** ngôi nhà, `mjData` là **ảnh chụp** căn nhà lúc 14 giờ 05. MJCF là bản phác thảo bằng chữ, trình biên dịch vẽ nó thành bản vẽ kỹ thuật.
 
@@ -119,7 +124,7 @@ Có, vì `mj_step` chỉ đọc `model`. Đây là cách chạy song song chuẩ
 
 Ba thẻ này không vẽ ra vật thể nào nhưng quyết định cách **đọc** toàn bộ phần còn lại. Hai dòng sai ở đây đủ làm mọi góc lệch 57 lần hoặc mọi lớp vỏ trang trí biến thành vật va chạm.
 
-### 01.2.2. Mental model
+### 01.2.2. Hình dung
 
 `compiler` là quy ước đọc bản vẽ (độ hay radian, mesh ở đâu). `option` là các núm của bộ giải. `default` là style trong CSS: đặt một lần, mọi phần tử con thừa hưởng, phần tử nào cần khác thì ghi đè.
 
@@ -176,7 +181,7 @@ Bốn thuộc tính, bốn việc: hai số đầu tắt va chạm, `group="1"` 
 
 **a) Độ và radian.** Khớp `joint1` của repo C giới hạn ±1.45 rad. Chép số đó vào một file MJCF không ghi `angle`: MuJoCo hiểu là ±1.45°, tức ±0.0253 rad, hẹp hơn 57.3 lần. Cánh tay đứng yên và không có báo lỗi nào.
 
-**b) Lớp vỏ có khối lượng.** Tấm nắp trang trí của AGV có nửa cạnh $0.23\times0.20\times0.004$ m (`_references/sorting-robot-sim/models/robot/robot.xml:15`). Thể tích $8\cdot0.23\cdot0.20\cdot0.004=1.47\cdot10^{-3}$ m³, với khối lượng riêng mặc định thành 1.47 kg ma. Cả lớp vỏ có hơn 30 geom như vậy.
+**b) Lớp vỏ có khối lượng.** Tấm nắp trang trí của AGV có nửa cạnh $0.23\times0.20\times0.004$ m (`_references/sorting-robot-sim/models/robot/robot.xml:14`). Thể tích $8\cdot0.23\cdot0.20\cdot0.004=1.47\cdot10^{-3}$ m³, với khối lượng riêng mặc định thành 1.47 kg ma. Cả lớp vỏ có hơn 30 geom như vậy.
 
 ### 01.2.5. Bẫy hay gặp
 
@@ -205,7 +210,7 @@ Làm vậy cũng được và nhiều mô hình lớn làm thế. Đổi lại, 
 
 URDF có link và joint ngang hàng nhau, nối bằng tên. MJCF lồng body trong body: vị trí của một body luôn viết trong frame của cha. Năm phần tử dưới đây đủ mô tả 90 % một robot, và mỗi phần tử có một thuộc tính mà URDF không có chỗ ghi.
 
-### 01.3.2. Mental model
+### 01.3.2. Hình dung
 
 Body là cái **xương** (chỉ có khối lượng và frame), geom là **thịt** (hình dạng, va chạm), joint là **bản lề gắn trên xương con** cho phép nó cử động so với xương cha, site là **chấm mực** đánh dấu một chỗ, camera là con mắt.
 
@@ -269,7 +274,7 @@ Nhớt giảm theo hàm mũ và không bao giờ dừng hẳn. Ma sát khô gi�
 
 **b) `armature` của một servo.** Rotor $J_r=5\cdot10^{-8}$ kg·m², hộp số 1:200: $I_a=5\cdot10^{-8}\cdot200^2=2\cdot10^{-3}$ kg·m². Khâu `link3` của repo C chỉ có quán tính cỡ $10^{-5}$. **Động cơ nặng hơn khâu nó quay 200 lần**, bỏ qua `armature` là mô phỏng một cánh tay khác.
 
-**c) `fovy` của camera repo C.** Ảnh cao 480 px. Với $f=600$ px tạm trong file (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_bringup/config/wrist_camera.yaml:9`): $2\arctan\frac{240}{600}=43.6°$. Với $f\approx764$ px đo được (`_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md:195`): $2\arctan\frac{240}{764}=34.9°$.
+**c) `fovy` của camera repo C.** Ảnh cao 480 px. Với $f=600$ px tạm trong file (`_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_bringup/config/wrist_camera.yaml:8`): $2\arctan\frac{240}{600}=43.6°$. Với $f\approx764$ px đo được (`_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md:195`): $2\arctan\frac{240}{764}=34.9°$.
 
 ### 01.3.5. Bẫy hay gặp
 
@@ -298,7 +303,7 @@ Body thêm một nút vào cây, làm mỗi bước chậm hơn một chút, và
 
 URDF chỉ ghi "effort tối đa 0.9". MuJoCo cần biết **lệnh biến thành lực thế nào**. Chọn sai loại thì servo vị trí hành xử như động cơ thả nổi, hoặc vòng PID của bạn bị chồng lên một vòng PD có sẵn.
 
-### 01.4.2. Mental model
+### 01.4.2. Hình dung
 
 Mọi actuator là một công thức bậc nhất duy nhất. `motor`, `position`, `velocity`, `cylinder` chỉ là các cách điền sẵn hệ số, như các nút preset trên lò vi sóng.
 
@@ -383,7 +388,7 @@ $12/10=1.2$ rad/s, tức 0.102 m/s ở vành bánh bán kính 0.085 m. Lệch h�
 
 Cảm biến MuJoCo là **sự thật** tính từ trạng thái, gom vào một mảng `sensordata`. Nó sạch, đúng giờ và không lệch, tức là không giống cảm biến thật. Phần này nói chính xác mỗi con số đo gì và trong frame nào, phần làm bẩn nó ở [trang 04](04_sim_to_real_sysid.md#noise).
 
-### 01.5.2. Mental model
+### 01.5.2. Hình dung
 
 Một bảng đồng hồ dán lên các site. Mỗi lần gọi `mj_forward` hoặc `mj_step`, kim được cập nhật. Đọc đồng hồ bằng tên, đừng nhớ số thứ tự.
 
@@ -449,7 +454,7 @@ Mỗi rangefinder là một phép dò tia qua **toàn bộ** geom của kho hàn
 
 Bộ va chạm của MuJoCo chỉ làm việc với khối **lồi**. Đưa vào một cái thùng, nó lẳng lặng thay bằng bao lồi: miệng thùng bị bịt kín. Với bài toán phân loại hàng, đó là khác biệt giữa "hàng rơi vào máng" và "hàng nằm trên không khí".
 
-### 01.6.2. Mental model
+### 01.6.2. Hình dung
 
 Bọc vật bằng màng co rồi thổi nóng: màng phủ thẳng qua mọi chỗ lõm. Muốn giữ chỗ lõm thì cắt vật thành nhiều miếng lồi rồi bọc từng miếng.
 
@@ -522,7 +527,7 @@ Không. Hộp đã lồi. Chỉ cần tách khi tay kẹp có hốc ôm vật, v
 
 Cây động học không vẽ được ba thứ rất phổ biến: vòng kín (xi lanh đẩy khay của repo B), hai ngón kẹp chạy đối xứng (`mimic` của URDF), và cặp vật **không được** hoặc **phải** va chạm theo cách riêng.
 
-### 01.7.2. Mental model
+### 01.7.2. Hình dung
 
 - `equality` là **đinh ốc mềm**: ép hai điểm trùng nhau bằng một lò xo rất cứng có cản, không phải tuyệt đối.
 - `tendon` là **sợi cáp** nối nhiều khớp: kéo cáp thì tổng dịch chuyển đổi, còn chia cho khớp nào là việc của tải.
@@ -615,7 +620,7 @@ Không. Lấy ngẫu nhiên 5000 tư thế trong giới hạn khớp, các hình
 
 **Tại sao cần quy trình**: `MjModel.from_xml_path("robot.urdf")` **chạy được ngay**, và đó là cái bẫy. Với cánh tay repo C, kết quả có 0 actuator, mất `base_link`, `tool0` và cả ba frame cảm biến, khối lượng còn 0.340 trong 0.640 kg. Với xe repo A còn tệ hơn: toàn bộ thân xe bị nhập vào thế giới, còn lại hai bánh xe 52 g quay lơ lửng, `nq = 2`.
 
-### 01.8.2. Mental model
+### 01.8.2. Hình dung
 
 ```mermaid
 flowchart TB
@@ -662,7 +667,7 @@ Hộp to hơn hẳn khâu thật thì con số bịa. Viewer vẽ được hộp
 
 **Quán tính sai thì sao?** Hộp số giấu nó rất kỹ: mô-men trọng lực chỉ phụ thuộc khối lượng và trọng tâm, còn quán tính lộ ra khi chuyển động nhanh hoặc khi khâu nhẹ va chạm. Số điều kiện của $\mathbf M$ cho biết bộ giải phải vật lộn thế nào, và `armature` là thứ cứu nó.
 
-### 01.8.4. Pseudocode
+### 01.8.4. Mã giả
 
 $$
 \begin{array}{l}

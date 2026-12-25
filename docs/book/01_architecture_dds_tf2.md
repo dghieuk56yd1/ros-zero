@@ -1,5 +1,10 @@
 # 01. Kiến trúc ROS 2, DDS và TF2
 
+!!! abstract "Bước 3/21 · Tầng 1: Công cụ và nền ROS 2"
+    - **Cần có trước**: [Bước 2](../02_ros2_cli_from_zero.md). Phần toán cần ma trận và đạo hàm.
+    - **Học xong làm được**: chọn QoS có lý do, tránh callback chờ nhau mãi, đọc cây TF, viết URDF.
+    - **Nối sang bước sau**: TF cho **khung tọa độ**. Bước 4 tính ra con số cho cạnh `odom → base_footprint`. Đọc lần đầu có thể bỏ 01.4 và phần exp/log ở 01.5, quay lại khi tới Bước 8.
+
 Phần nền cho mọi chương sau: message đi qua mạng thế nào, callback được chạy khi nào, và vị trí của mọi vật được biểu diễn, nối và nội suy ra sao.
 
 !!! info "Mức kiểm chứng"
@@ -30,7 +35,7 @@ python3 -m pytest -q docs/scripts/test_architecture_dds_tf2.py
 
 Hai node chạy trên hai máy phải tự tìm thấy nhau, thống nhất kiểu dữ liệu rồi trao đổi message, không có máy chủ trung tâm. Khi `ros2 topic list` không thấy topic của robot, lỗi nằm ở tầng này chứ không ở code của node.
 
-### 01.1.2. Mental model
+### 01.1.2. Hình dung
 
 Mỗi tiến trình ROS 2 giống một người bước vào phòng họp. Người đó đọc to tên mình (**SPDP**), trao danh sách "tôi nói về chủ đề gì, muốn nghe chủ đề gì" cho từng người (**SEDP**), rồi mới nói chuyện (**RTPS user data**).
 
@@ -151,7 +156,7 @@ Message chỉ hợp lệ khi đủ mọi gói. Scan cần 3 gói, ảnh thô c�
 
 `/cmd_vel` cũ 200 ms thì nên bỏ, `/map` phát một lần thì node mở sau vẫn phải nhận được. Một cách truyền không phục vụ được cả hai. QoS cho mỗi topic một hợp đồng riêng. Chọn sai hợp đồng thì hai bên **không nối**, dù tên topic và kiểu đều đúng.
 
-### 01.2.2. Mental model
+### 01.2.2. Hình dung
 
 Publisher **chào** (offered) một mức dịch vụ, subscription **đòi** (requested) một mức. DDS chỉ nối khi mức chào ít nhất bằng mức đòi, xét **từng** chính sách.
 
@@ -313,7 +318,7 @@ $1+[1-0.9^2]+[1-0.99^2]+[1-0.999^2]+\dots=1+0.19+0.0199+0.002+\dots=1.21$ vòng.
 
 `rclpy.spin(node)` chạy mọi callback trên **một** thread. Một callback chậm làm trễ tất cả callback còn lại, còn callback đứng chờ kết quả của callback khác thì treo cả node. Executor và callback group quyết định cái gì được chạy song song.
 
-### 01.3.2. Mental model
+### 01.3.2. Hình dung
 
 Executor là quầy có $T$ nhân viên (thread). Callback group là phòng: phòng `MutuallyExclusive` chỉ chứa một người một lúc, phòng `Reentrant` chứa bao nhiêu cũng được. Một callback chạy được khi **có nhân viên rảnh** và **phòng còn chỗ**.
 
@@ -380,7 +385,7 @@ Ba hệ quả dùng được ngay:
 - **Chuỗi callback**: $i$ phát topic cho $i'$ trong cùng executor thì $i'$ sớm nhất nằm ở cửa sổ **sau**. Chuỗi $h$ chặng tốn không quá $h$ lần cận trên.
 - **Ổn định**: hàng đợi không phình khi $\sum_jf_jC_j<1$, với $f_j$ (Hz) là tần số gọi. Vượt 1 thì message mất hoặc timer bỏ nhịp, bất kể `depth`.
 
-### 01.3.4. Pseudocode và code
+### 01.3.4. Mã giả và code
 
 ```text
 loop:
@@ -484,13 +489,13 @@ Không. $p=3$ nên cần $T\ge4$. Với 3 thread, khi cả ba timer cùng chờ 
 $C_\Sigma=33$ ms, cộng chính nó 5 ms: 38 ms. Đứng đầu vẫn phải chờ trọn cửa sổ đang chạy.
 </details>
 
-## 01.4. Lifecycle node và bộ nhớ cho realtime {#lifecycle}
+## 01.4. Node có vòng đời (lifecycle) và bộ nhớ cho thời gian thực {#lifecycle}
 
 ### 01.4.1. Tại sao cần
 
 Bật Nav2 khi chưa có bản đồ, hay mở driver tay máy khi chưa cắm USB, đều cần câu trả lời rõ ràng "node này đã sẵn sàng chưa". Lifecycle biến câu hỏi đó thành trạng thái đọc được. Trong vòng điều khiển, một lần cấp phát bộ nhớ chậm đủ làm lỡ chu kỳ, nên bộ nhớ phải xin trước khi vào trạng thái chạy.
 
-### 01.4.2. Mental model
+### 01.4.2. Hình dung
 
 ```mermaid
 stateDiagram-v2
@@ -588,7 +593,7 @@ Chờ khóa có thời gian không giới hạn. Mất một mẫu khoảng các
 
 Camera nhìn thấy chai ở tọa độ của camera, kẹp cần tọa độ của đế. Muốn đổi qua lại phải biểu diễn được hướng, ghép được các phép biến đổi, và nội suy được giữa hai tư thế. Góc Euler dễ đọc nhưng hỏng ở cả hai việc sau.
 
-### 01.5.2. Mental model
+### 01.5.2. Hình dung
 
 - **Ma trận quay** $\mathbf R_{AB}$: ba cột là ba trục của $B$ nhìn từ $A$.
 - **Rotation vector** $\boldsymbol\theta$: một trục và một góc, "xoay tay lái quanh trục này".
@@ -791,7 +796,7 @@ $$
 
 Đây là khai triển Baker-Campbell-Hausdorff bậc nhất. Mọi bộ lọc và bài toán tối ưu trên manifold ([ESKF ở chương 03](03_estimation_localization.md#eskf), [pose graph ở chương 04](04_slam_mapping.md#pose-graph)) đều dựa vào nó để tính Jacobian của sai số. $\mathbf J_l\to\mathbf I$ khi góc nhỏ, nên người ta hay bỏ qua, và chỉ sai khi góc lớn.
 
-### 01.5.4. Pseudocode và code
+### 01.5.4. Mã giả và code
 
 ```text
 function SLERP(q0, q1, s):
@@ -938,7 +943,7 @@ Khi $\dot{\boldsymbol\theta}$ song song $\boldsymbol\theta$, tức trục quay �
 
 Scan đo lúc 10.000 s, odometry phát lúc 9.990 s và 10.023 s, bản đồ sửa lúc 9.800 s. Muốn đặt một tia lên bản đồ phải ghép ba phép biến đổi **tại cùng một thời điểm** mà không phép nào được đo đúng lúc đó. `tf2::BufferCore` lo hai việc: đi trên cây, và lấy từng cạnh tại đúng thời điểm yêu cầu.
 
-### 01.6.2. Mental model
+### 01.6.2. Hình dung
 
 Mỗi frame con giữ **một** cuốn sổ ghi "tôi ở đâu so với cha, lúc mấy giờ", dài 10 s. Hỏi tại một thời điểm nằm giữa hai dòng thì tf2 nội suy. Hỏi sau dòng cuối hoặc trước dòng đầu thì tf2 **từ chối** chứ không đoán. Lời từ chối đó là lỗi extrapolation.
 
@@ -1006,7 +1011,7 @@ $$
 | `... but only time 100.000000 is in the buffer` | Cạnh mới có đúng một mẫu nên không nội suy được | Chờ mẫu thứ hai |
 | `TF_OLD_DATA ignoring data from the past` | Stamp lùi quá 10 s, hay gặp khi phát lại bag hoặc lẫn `use_sim_time` | Khởi động lại node, đặt `use_sim_time` giống nhau |
 
-### 01.6.4. Pseudocode và code
+### 01.6.4. Mã giả và code
 
 ```text
 function LOOKUP(target, source, t):
@@ -1096,7 +1101,7 @@ Không ai viết tay hàng chục cạnh TF. Bạn mô tả robot một lần tr
 !!! note "Học song song"
     Khóa [ROS 2 for Beginners Level 2 - TF | URDF | RViz | Gazebo](https://www.udemy.com/course/ros2-tf-urdf-rviz-gazebo/) (Edouard Renard) dạy phần này bằng thao tác trên màn hình: tạo URDF, Xacro, xem TF trong RViz, đưa vào Gazebo. Sách này chỉ đọc được phần giới thiệu khóa học, chưa xem video, nên không trích số bài giảng và không dùng nội dung của khóa.
 
-### 01.7.2. Mental model
+### 01.7.2. Hình dung
 
 ```mermaid
 flowchart LR

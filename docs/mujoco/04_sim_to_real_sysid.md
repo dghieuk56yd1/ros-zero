@@ -1,4 +1,9 @@
-# 04. Từ mô phỏng ra robot thật
+# MuJoCo 04. Từ mô phỏng ra robot thật
+
+!!! abstract "Bước 16/21 · Tầng 4: Mô phỏng"
+    - **Cần có trước**: nhận dạng động cơ ([mục 2.2](../book/02_wheel_speed_pid.md#identify)), [Bước 15](03_python_cpp_ros2_bridge.md).
+    - **Học xong làm được**: đo ma sát, độ trễ, nhiễu của robot rồi đưa vào mô phỏng.
+    - **Nối sang bước sau**: bạn có đủ lý thuyết và chỗ thử. Tầng 5 dùng cả hai để mổ xẻ ba robot thật.
 
 Hệ số $k_p$ tốt nhất trong mô phỏng lý tưởng là 10. Thêm 120 ms trễ Wi-Fi, giới hạn ổn định tụt xuống 9.7, và robot lắc mãi không dừng. Mô phỏng không nói dối, nó chỉ không được hỏi về độ trễ. Trang này đo những thứ mô phỏng không biết, ghi chúng vào MJCF, và **ngẫu nhiên hóa** phần không đo được.
 
@@ -30,7 +35,7 @@ python3 docs/scripts/mujoco_sysid.py fit delay
 
 MJCF của một xe 2 bánh có hàng chục con số vật lý. Khớp tất cả cùng lúc thì luôn ra được đường cong đẹp và bộ số vô nghĩa. Cần thứ tự: đo trực tiếp được thì đo, không đo được thì khớp, không khớp được thì ngẫu nhiên hóa.
 
-### 04.1.2. Mental model
+### 04.1.2. Hình dung
 
 May áo: số đo vai, eo lấy bằng thước. Độ co giãn của vải thì phải mặc thử rồi chỉnh. Hôm nay người mặc ăn no hay đói thì không đo được, nên chừa đường may.
 
@@ -99,7 +104,7 @@ Không. Chạy đều thì gia tốc bằng 0, khối lượng chỉ xuất hi�
 
 **Tại sao nhấc bánh?** [Mục 2.2](../book/02_wheel_speed_pid.md#identify) khuyên đo khi **có** tải, vì firmware cần tham số lúc chạy thật. MuJoCo thì ngược lại: trọng lượng xe, ma sát sàn do bộ mô phỏng tự tính. Khớp khi có tải rồi đưa vào MJCF là tính tải hai lần.
 
-**Mental model.** Con quay trên bàn: đẩy một phát rồi buông. Quán tính quyết định nó quay **bao lâu**, cản nhớt quyết định nó chậm lại theo **đường cong**, ma sát khô quyết định nó **dừng hẳn** thay vì chậm mãi.
+**Hình dung.** Con quay trên bàn: đẩy một phát rồi buông. Quán tính quyết định nó quay **bao lâu**, cản nhớt quyết định nó chậm lại theo **đường cong**, ma sát khô quyết định nó **dừng hẳn** thay vì chậm mãi.
 
 ```mermaid
 flowchart LR
@@ -153,7 +158,7 @@ $$
 - *Độ tin cậy*: hiệp phương sai $\approx\sigma^2(\mathbf S^\top\mathbf S)^{-1}$. Trị kỳ dị nhỏ của $\mathbf S$ chỉ ra hướng không nhận dạng được.
 - *Trễ phải khớp trơn*: lệnh bậc thang trễ đi 0.3 ms không đổi gì nếu bước mô phỏng là 1 ms, đạo hàm bằng 0. Hàm `held` lấy **trung bình** lệnh trong từng bước nên trơn theo $L$.
 
-### 04.2.3. Pseudocode
+### 04.2.3. Mã giả
 
 $$
 \begin{array}{l}
@@ -264,7 +269,7 @@ $ku=0.045<0.055$ N·m: không. Ngưỡng là $u_0=\frac fk=0.122$. Đây chính 
 
 Trễ là lý do số một khiến bộ điều khiển đẹp trong mô phỏng lại lắc trên robot. Nó không nằm trong URDF, không nằm trong MJCF mặc định, và cách đo hay dùng nhất (tương quan chéo) cho kết quả **sai gấp đôi**.
 
-### 04.3.2. Mental model
+### 04.3.2. Hình dung
 
 Tắm vòi nóng lạnh ở khách sạn cũ: vặn, chờ, chưa thấy nóng, vặn thêm, rồi bỏng. Người vặn mạnh tay ($k_p$ lớn) bỏng nặng hơn. Ống càng dài càng phải vặn nhẹ.
 
@@ -348,7 +353,7 @@ Vòng tốc độ cần băng thông cao, tức gain lớn. Trễ Wi-Fi 50–100
 
 Bộ lọc chạy hoàn hảo với cảm biến sạch rồi trôi 5° mỗi phút trên robot thật. EKF hỏi "nhiễu bao nhiêu", và phần lớn người dùng điền số đoán. Allan variance cho con số đó từ một log **đứng yên**, không cần thiết bị chuẩn.
 
-### 04.4.2. Mental model
+### 04.4.2. Hình dung
 
 Lấy trung bình nhiều mẫu thì nhiễu nhanh triệt tiêu, nhưng nếu trung bình quá lâu thì **sự trôi** của cảm biến bắt đầu lộ ra. Allan deviation vẽ đường "trung bình bao lâu thì tốt nhất": đi xuống, chạm đáy, rồi đi lên.
 
@@ -423,13 +428,13 @@ Gyro giả $N=1.5\cdot10^{-4}$ rad/s/√Hz (0.0086 °/s/√Hz, cỡ IMU tiêu d�
 $0.005\cdot\sqrt{200}=0.071$ °/s $=1.2\cdot10^{-3}$ rad/s. Covariance đưa vào message: $1.5\cdot10^{-6}$ (rad/s)².
 </details>
 
-## 04.5. Domain randomization {#randomization}
+## 04.5. Ngẫu nhiên hóa mô phỏng (domain randomization) {#randomization}
 
 ### 04.5.1. Tại sao cần
 
 Đo kỹ tới đâu cũng còn thứ thay đổi theo ngày: pin, sàn gạch hay thảm, nhiệt độ mỡ bánh răng, độ trễ Wi-Fi của giờ ăn trưa. Tối ưu trên **một** mô hình là tối ưu cho một ngày không bao giờ lặp lại.
 
-### 04.5.2. Mental model
+### 04.5.2. Hình dung
 
 Học lái xe chỉ trên một chiếc, một con đường, trời nắng: thuộc lòng chứ chưa biết lái. Đổi xe, đổi đường, đổi thời tiết mỗi buổi thì học được phần **chung**.
 
@@ -522,7 +527,7 @@ Thử trên mẫu mới chưa dùng để chọn, giống tập validation. Bả
 
 Chọn sai công cụ tốn vài tuần. Câu hỏi đúng không phải "cái nào tốt nhất" mà là "bài toán của **robot này** hỏng ở đâu": ở tiếp xúc, ở cảm biến, hay ở phần mềm ROS.
 
-### 04.6.2. Mental model
+### 04.6.2. Hình dung
 
 Gazebo là **xưởng lắp ráp**: mọi dây cắm ROS có sẵn. MuJoCo là **phòng thí nghiệm lực học**: tiếp xúc chính xác, nhanh, nhưng dây tự nối. Isaac Sim là **phim trường**: hình ảnh thật nhất, nghìn cảnh song song, và cần cả một trạm phát điện.
 

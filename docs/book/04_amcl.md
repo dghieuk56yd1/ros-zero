@@ -1,5 +1,10 @@
 # Chương 4. AMCL: định vị trên bản đồ có sẵn
 
+!!! abstract "Bước 7/21 · Tầng 2: Chiếc xe đầu tiên"
+    - **Cần có trước**: mô hình chuyển động và covariance ([Bước 4](01_diff_drive_odometry.md)), vòng quét ([Bước 6](03_lidar_deskew.md)), xác suất cơ bản.
+    - **Học xong làm được**: giải thích từng tham số AMCL của repo A, biết khi nào xe bị lạc và cách cứu.
+    - **Nối sang bước sau**: bạn vừa đi trọn một robot thật, từ bánh xe tới bản đồ. Từ Bước 8, từng ý ở tầng này được làm lại ở dạng tổng quát.
+
 Odometry ở chương 1 trôi dần, còn vòng quét ở chương 3 chỉ cho biết khoảng cách quanh xe. Chương này ghép hai nguồn đó với một bản đồ đã lưu để tìm vị trí thật của xe, bằng bộ lọc hạt (particle filter) mà Nav2 dùng: AMCL (Adaptive Monte Carlo Localization).
 
 !!! info "Mức kiểm chứng"
@@ -169,7 +174,7 @@ Công thức bên trái đã được đối chiếu với thư viện biên d�
 
 $W$ phân biệt kém nên đám hạt luôn rộng, nhưng khó bị vật lạ đánh lừa. $W_\Pi$ ngược lại. Mục 4.6 đo cả hai mặt.
 
-### 4.3.4. Resample và KLD-sampling
+### 4.3.4. Lấy mẫu lại và KLD-sampling {#resampling}
 
 Resample rút hạt mới từ đám hạt cũ, xác suất tỉ lệ với $w$. `nav2_amcl` rút từng hạt độc lập (multinomial).
 
@@ -224,7 +229,7 @@ $$
 - Giữa hai lần cập nhật, $\mathbf T_{MO}$ giữ nguyên và odometry lo phần chuyển động.
 - Covariance trong `/amcl_pose` là của **toàn bộ** đám hạt, không phải của cụm được chọn. Đã đối chiếu message của node thật.
 
-## 4.4. Pseudocode
+## 4.4. Mã giả
 
 ```text
 function INIT(map, guess):

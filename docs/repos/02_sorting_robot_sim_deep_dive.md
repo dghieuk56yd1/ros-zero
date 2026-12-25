@@ -1,4 +1,9 @@
-# Repo 2. `sorting-robot-sim`
+# Repo 2. Đội AGV phân loại hàng (`sorting-robot-sim`)
+
+!!! abstract "Bước 18/21 · Tầng 5: Ba robot thật"
+    - **Cần có trước**: A\* ([mục 05.2](../book/05_planning_control.md#graph-search)), động học vi sai ([Bước 4](../book/01_diff_drive_odometry.md)).
+    - **Học xong làm được**: lập đường cho nhiều robot theo thời gian, tìm nút thắt của cả đội.
+    - **Nối sang bước sau**: Bước 19 rời mặt sàn: cùng cách mổ xẻ, nhưng cho một cánh tay.
 
 Bốn mươi AGV hai bánh, sàn lưới 62 × 26 ô, 15 băng tải, robot nghiêng khay đổ kiện xuống lỗ. **Không có cánh tay**, không có camera nhận dạng, không có behavior tree. Cái khó của repo này nằm ở chỗ khác: cho 40 robot chạy chung một mặt sàn mà không đâm nhau. Trang này tìm ra nguyên nhân gốc của lần chạm khay đã ghi ở bản kiểm kê, và một giới hạn tải mà bản thiết kế chưa thấy.
 
@@ -29,7 +34,7 @@ python3 docs/scripts/repo_b_fleet_lab.py --minutes 10 --variant base # 6 đến 
 
 **Tại sao cần.** Có hai cách chạy repo này và chúng dùng **hai bộ điều phối khác nhau**. Không phân biệt thì sẽ tưởng cầu nối ROS 2 an toàn như bản chạy độc lập.
 
-**Mental model.** Ba tầng giống một thành phố: luật giao thông (đường một chiều), người lập lịch (ai đi qua ngã tư lúc nào), và đèn đỏ tại chỗ (không vào ô chưa khóa được). Cầu nối ROS 2 chỉ có xe và bản đồ, không có cả ba.
+**Hình dung.** Ba tầng giống một thành phố: luật giao thông (đường một chiều), người lập lịch (ai đi qua ngã tư lúc nào), và đèn đỏ tại chỗ (không vào ô chưa khóa được). Cầu nối ROS 2 chỉ có xe và bản đồ, không có cả ba.
 
 ```mermaid
 flowchart TB
@@ -80,7 +85,7 @@ Chúng đâm nhau. Đã chạy: hai robot cách nhau 10 ô, chạm ở 3.87 s, l
 | Bám đoạn thẳng | `_references/sorting-robot-sim/controller/agv.py:105-128` | P trên sai lệch hướng và ngang | $\zeta=0.75$ ở 1.2 m/s, ổn định |
 | Lập kế hoạch | `_references/sorting-robot-sim/sim/traffic.py:144-213` | A* có cửa sổ 15 bước | heuristic bỏ qua chi phí quay |
 | Thời gian một ô | `_references/sorting-robot-sim/sim/traffic.py:19-21` | 0.8 s, quay 1.6 s, lùi 2.4 s | dừng tới dừng cần 2.0 s |
-| Khóa ô | `_references/sorting-robot-sim/sim/traffic.py:293-321` | tối đa 3 ô phía trước | `waits_for` bỏ sót luật ô cụt |
+| Khóa ô | `_references/sorting-robot-sim/sim/traffic.py:293-334` | tối đa 3 ô phía trước | `waits_for` bỏ sót luật ô cụt |
 | Phát hiện kiện | `_references/sorting-robot-sim/sim/dispatch.py:129-146` | 2 tia `mj_ray` ngang khay | đúng nguyên lý ToF thật |
 | Băng tải | `_references/sorting-robot-sim/sim/conveyor.py:95-104` | gán đè `qvel` của kiện | không có quán tính, không có trượt trên băng |
 | Khay | `_references/sorting-robot-sim/controller/agv.py:141-146` | mở van tới 36° hoặc hết 3 s | hết giờ vẫn coi là xong |
@@ -111,7 +116,7 @@ $\delta_1$ khi một robot quay, $\delta_2$ khi cả hai cùng quay.
 
 **Tại sao cần.** A* thường tìm đường ngắn nhất cho **một** robot trong thế giới đứng yên. Với 40 robot, ô trống bây giờ có thể có người sau 3 giây. Phải thêm thời gian vào trạng thái.
 
-**Mental model.** Đặt chỗ rạp phim: mỗi ghế là cặp (ô, thời điểm). Robot nào lập kế hoạch trước được đặt trước, robot sau đi vòng qua ghế đã bán.
+**Hình dung.** Đặt chỗ rạp phim: mỗi ghế là cặp (ô, thời điểm). Robot nào lập kế hoạch trước được đặt trước, robot sau đi vòng qua ghế đã bán.
 
 **Giải phẫu.** Trạng thái $(\mathbf c,h,t)$: ô, hướng (4 giá trị), bước thời gian. Hành động và chi phí theo `_references/sorting-robot-sim/sim/traffic.py:179-189`:
 
@@ -233,7 +238,7 @@ tức 1022 kiện mỗi giờ. Trần này thấp hơn 1800 dù một phần ba 
 
 **Tại sao cần.** Đây là lỗi đứng sau B-05.
 
-**Mental model.** Bản kế hoạch ghi "lùi ra một ô rồi mới quay". Tầng thực thi gộp mọi ô thẳng hàng thành một đoạn cho robot chạy mượt. Lùi một ô rồi đi tiếp cùng hướng cũng là "thẳng hàng".
+**Hình dung.** Bản kế hoạch ghi "lùi ra một ô rồi mới quay". Tầng thực thi gộp mọi ô thẳng hàng thành một đoạn cho robot chạy mượt. Lùi một ô rồi đi tiếp cùng hướng cũng là "thẳng hàng".
 
 **Giải phẫu.** `Dispatcher.drive` gộp các ô cùng hướng (`_references/sorting-robot-sim/sim/dispatch.py:182-205`). `AgvController` chỉ chạy lùi khi đích sau lưng **và gần hơn 1.0 m** (`_references/sorting-robot-sim/controller/agv.py:114`). Robot vừa nhận kiện khóa được 2 hoặc 3 ô phía sau, đích gộp thành 1.6 m hoặc 2.4 m, điều kiện lùi sai, nên robot **quay tại chỗ 180°** ngay trong ô nhận hàng, dưới gầm máng, cạnh robot khác cũng đang nhận hàng cách 0.8 m.
 
@@ -352,7 +357,7 @@ $$
 Đi hết đích thứ nhất, rồi đi tuyến thứ hai. Nhưng tuyến thứ hai được tính bằng BFS **từ ô lúc nhận lệnh**, không phải từ đích thứ nhất, nên đoạn nối giữa hai tuyến là một đường thẳng có thể cắt ngang lỗ. Phải hủy hàng đợi trước khi nhận lệnh mới.
 </details>
 
-## R2.4. Rà soát lỗi tiềm ẩn, bottleneck và edge cases {#faults}
+## R2.4. Lỗi tiềm ẩn, nút thắt và trường hợp biên {#faults}
 
 | # | Lỗi | Vị trí | Hậu quả đã đo | Sửa |
 |---|---|---|---|---|
@@ -432,7 +437,7 @@ Hiện thời gian lưu 81 s gồm khoảng 16 s phục vụ: 9.6 s ở trạng 
 Nhiều robot hơn quanh dãy nhận nghĩa là nhiều cặp robot ở hai ô kề hơn. Lỗi quay 180° đang ăn hết biên 172 mm, nên tăng mật độ trước sẽ biến một lần chạm hiếm thành chạm thường xuyên.
 </details>
 
-## R2.6. Giao thức đo lường và benchmark {#benchmark}
+## R2.6. Giao thức đo và so sánh {#benchmark}
 
 **Tại sao cần.** Hệ 40 robot là hệ hỗn loạn: đổi một dòng code làm mọi chuyến sau đó khác đi. Một lần chạy không nói lên gì.
 

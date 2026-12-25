@@ -1,5 +1,10 @@
 # 04. SLAM và lập bản đồ
 
+!!! abstract "Bước 10/21 · Tầng 3: Thuật toán tổng quát"
+    - **Cần có trước**: khớp vòng quét ([mục 03.8](03_estimation_localization.md#scan-matching)), AMCL ([Bước 7](04_amcl.md)).
+    - **Học xong làm được**: dựng bản đồ, hiểu vì sao một vòng đóng sai phá cả bản đồ, chỉnh SLAM Toolbox.
+    - **Nối sang bước sau**: đã có bản đồ và vị trí. Bước 11 quyết định đi đường nào.
+
 [AMCL](04_amcl.md) cần một bản đồ có sẵn. Chương này trả lời câu trước đó: bản đồ ấy từ đâu ra, khi chính vị trí của robot cũng chưa biết. SLAM (Simultaneous Localization and Mapping) ước lượng cả hai cùng lúc.
 
 !!! info "Mức kiểm chứng"
@@ -32,13 +37,13 @@ python3 -m pytest -q docs/scripts/test_slam_occupancy_posegraph.py
 !!! tip "Chạy nền song song"
     Khóa [ROS2 Nav2 with SLAM and Navigation](https://www.udemy.com/course/ros2-nav2-stack/) của Edouard Renard có phần dựng bản đồ bằng `slam_toolbox`. Học phần đó để quen thao tác, dùng chương này để hiểu bên trong. Tác giả sách mới xem trang giới thiệu nên không ghi số bài giảng. Với robot của repo A: `ros2 launch amr_bringup slam.launch.py` (`_references/esp32-4wd-amr-ros2-humble/buoi/buoi10_slam_ve_ban_do.md:85`).
 
-## 04.1. Occupancy grid và log-odds {#occupancy}
+## 04.1. Bản đồ lưới chiếm chỗ (occupancy grid) và log-odds {#occupancy}
 
 ### 04.1.1. Tại sao cần
 
 Nav2 cần biết ô nào đi được, ô nào có vật, ô nào chưa biết. Một vòng quét có nhiễu và có người đi ngang, nên không thể tin một lần đo. Cần cách **cộng dồn bằng chứng** cho từng ô, rẻ đến mức làm được hàng triệu ô mỗi giây.
 
-### 04.1.2. Mental model
+### 04.1.2. Hình dung
 
 Mỗi ô là một phiên tòa. Tia kết thúc ở ô là một nhân chứng nói "có vật". Tia đi xuyên qua là một nhân chứng nói "trống". Quan tòa cộng điểm hai phe; điểm 0 là chưa biết gì.
 
@@ -89,7 +94,7 @@ $l_0=0$ khi xác suất ban đầu là 0.5. Với $p_{hit}=0.7$: $l_{hit}=\ln\fr
 
 **Bresenham: tia đi qua ô nào.** Đi từ ô $(x_0,y_0)$ đến $(x_1,y_1)$ chỉ bằng số nguyên. Đường thẳng là $F(x,y)=d_y(x-x_0)-d_x(y-y_0)=0$ với $d_x=|x_1-x_0|$, $d_y=|y_1-y_0|$. Biến `err` theo dõi $F$ tại vị trí xét, nên mỗi bước chỉ cần cộng $d_x$ hoặc $-d_y$ và so dấu, không có phép chia hay số thực. Độ lệch khỏi đường thật không quá nửa ô (có test).
 
-### 04.1.4. Pseudocode và code
+### 04.1.4. Mã giả và code
 
 ```text
 function INTEGRATE(scan, pose):
@@ -193,7 +198,7 @@ Tăng. Ngưỡng 0.25 cho $miss<2\,hit$. Cái giá: tường nhìn xiên hoặc 
 
 Pose sai thì bản đồ sai, bản đồ sai thì pose tính từ nó cũng sai. Bộ lọc hạt của AMCL giữ nhiều giả thuyết về pose, nhưng bản đồ có hàng nghìn biến: lấy mẫu cả bản đồ là không thể.
 
-### 04.2.2. Mental model
+### 04.2.2. Hình dung
 
 Mỗi hạt là một **nhà thám hiểm tin chắc vào nhật ký hành trình của mình**, và tự vẽ bản đồ theo nhật ký đó. Người có nhật ký sai sẽ vẽ ra bản đồ tự mâu thuẫn khi quay lại chỗ cũ, và bị loại.
 
@@ -245,7 +250,7 @@ Trọng số không phụ thuộc mẫu rút được nên ít phân tán, và c
 
 **Với occupancy grid** (cách của GMapping), "$K$ EKF" được thay bằng một lưới log-odds riêng cho mỗi hạt.
 
-### 04.2.4. Pseudocode và code
+### 04.2.4. Mã giả và code
 
 ```text
 for each particle:
@@ -298,13 +303,13 @@ EKF-SLAM làm vậy. Hiệp phương sai $(3+2K)^2$ đặc, mỗi lần cập nh
 AMCL: bản đồ chung, cố định; hạt chỉ là pose hiện tại nên 24 byte. FastSLAM: mỗi hạt có bản đồ riêng đang lớn dần. AMCL có thể rải lại hạt để phục hồi; FastSLAM thì không, vì hạt mới không có bản đồ.
 </details>
 
-## 04.3. SLAM bằng đồ thị: pose graph optimization {#pose-graph}
+## 04.3. SLAM bằng đồ thị: tối ưu đồ thị tư thế (pose graph) {#pose-graph}
 
 ### 04.3.1. Tại sao cần
 
 Bộ lọc **quên** quá khứ: khi phát hiện đã đi sai từ 5 phút trước, nó không quay lại sửa được. Đồ thị giữ toàn bộ quỹ đạo và mọi ràng buộc, rồi giải lại tất cả cùng lúc. Đây là cách SLAM Toolbox và Cartographer làm.
 
-### 04.3.2. Mental model
+### 04.3.2. Hình dung
 
 Các pose là hạt cườm, các phép đo là **lò xo** nối chúng. Lò xo càng cứng khi phép đo càng chính xác. Đóng vòng là gắn thêm một lò xo nối đầu với cuối. Thả ra, cả chuỗi tự co về hình dạng ít căng nhất.
 
@@ -401,7 +406,7 @@ $$
 
 Với $\sigma_c\to0$, phương sai lớn nhất ở **giữa** vòng và bằng $\frac{s_N}4$: sai số giảm một nửa tại đó, còn hai đầu gần như bằng 0. Muốn bản đồ chính xác ở giữa thì cần thêm đóng vòng, không phải thêm scan. Khi có cả góc quay, sai lệch hướng nhân với quãng đường nên con số khác đi, nhưng dạng "phình ở giữa" vẫn vậy.
 
-### 04.3.4. Pseudocode và code
+### 04.3.4. Mã giả và code
 
 ```text
 order <- minimum degree ordering of the graph          # once: the pattern never changes
@@ -535,7 +540,7 @@ Gần như 2.8 m. Toàn bộ 0.3 m chia đều cho ba cạnh odometry: $x_1=0.9$
 
 Không đóng vòng, đồ thị ở mục 04.3 vô dụng. Đóng vòng **sai** còn tệ hơn: hai hành lang giống nhau bị dán chồng lên nhau. Cần hai việc: tìm được chỗ cũ dù pose đã trôi xa, và chống chịu khi tìm nhầm.
 
-### 04.4.2. Mental model
+### 04.4.2. Hình dung
 
 Tìm lại chỗ cũ như nhận ra một quán quen: **nhìn lướt** cả phố để lọc vài quán có vẻ giống (descriptor), **vào xem kỹ** từng quán (scan matching), rồi **hỏi lại**: nếu đúng quán này thì quãng đường vừa đi có hợp lý không (kiểm tra $\chi^2$).
 
@@ -607,7 +612,7 @@ $$
 
 Vẽ đồ thị mà mỗi đỉnh là một vòng đóng, nối hai đỉnh nếu chúng hợp nhau. **Clique lớn nhất** là tập vòng đóng đáng tin nhất. Ý này có tên Pairwise Consistency Maximization trong tài liệu; ở đây tự cài đặt `[Đề xuất mới - chưa có trong repo gốc]`.
 
-### 04.4.4. Pseudocode và code
+### 04.4.4. Mã giả và code
 
 ```text
 function BRANCH_AND_BOUND(points, window):
@@ -733,7 +738,7 @@ $s^2=5^2\cdot1111=27\,775$. $w=\frac{1}{1+27\,775/5.69}=2.0\cdot10^{-4}$. Trong 
 
 Tên tham số trong file YAML chỉ có nghĩa khi biết nó thuộc khối nào. Ba hệ thống dưới đây ghép cùng những viên gạch của mục 04.1 đến 04.4 theo ba cách khác nhau.
 
-### 04.5.2. Mental model
+### 04.5.2. Hình dung
 
 - **SLAM Toolbox** giữ **ảnh chụp**: mỗi vòng quét đã nhận là một nút, bản đồ được vẽ lại từ tất cả các ảnh.
 - **Cartographer** giữ **mảnh ghép**: gom vài chục vòng quét thành submap cứng, rồi xếp các mảnh.
@@ -818,6 +823,7 @@ Tên tham số trong file YAML chỉ có nghĩa khi biết nó thuộc khối n�
     $$
 
     với trọng số 1, 10, 40. Hai lò xo này cứu nó trong hành lang (mục 03.8), và cũng làm nó tin odometry sai.
+
 - **Đóng vòng** bằng đúng branch and bound của mục 04.4: cửa sổ 7 m và 30°, độ sâu 7, nhận khi điểm từ 0.55.
 - **Tối ưu** mỗi 90 nút, biến gồm cả pose của nút và của submap, Huber với `huber_scale` 10.
 - **Cập nhật ô** nhân odds bằng bảng tra trên số nguyên 16 bit, kẹp $p$ trong $[0.1,0.9]$: cùng toán với log-odds. Hit 0.55 nhân odds với 1.222, miss 0.49 nhân 0.961. Từ 0.5 lên 0.9 cần 11 hit.
@@ -870,7 +876,7 @@ Dòng đầu đã có ở [ESKF, mục 03.5](03_estimation_localization.md#eskf)
 
 *Khó khăn 3: xe di chuyển trong lúc quét.* Lan truyền ngược từ IMU đưa từng điểm về cuối vòng quét: cùng ý với [de-skew ở mục 3.5](03_lidar_deskew.md#deskew), nhưng dùng IMU thay cho encoder.
 
-### 04.5.4. Pseudocode và code
+### 04.5.4. Mã giả và code
 
 ```text
 function LIO_UPDATE(T0, P, points):                      # after IMU propagation and de-skew
@@ -995,7 +1001,7 @@ Không. LDS-006 là LiDAR 2D 4.8 Hz, xe chưa có IMU. FAST-LIO cần LiDAR 3D c
 
 Đổi hệ SLAM giữa dự án tốn hàng tuần. Phần lớn lựa chọn được quyết định bởi **cảm biến đang có**, không phải bởi độ chính xác trong bài báo.
 
-### 04.6.2. Mental model
+### 04.6.2. Hình dung
 
 ```mermaid
 flowchart TB

@@ -1,5 +1,10 @@
 # 05. Lập kế hoạch và điều khiển
 
+!!! abstract "Bước 11/21 · Tầng 3: Thuật toán tổng quát"
+    - **Cần có trước**: bản đồ ([Bước 10](04_slam_mapping.md)), PID ([Bước 5](02_wheel_speed_pid.md)). Phần tay máy cần [mục 02.7](02_kinematics_dynamics.md#dynamics).
+    - **Học xong làm được**: chỉnh costmap, bộ tìm đường, bộ bám đường của Nav2 mà biết mình đang đổi số hạng nào.
+    - **Nối sang bước sau**: phần xe đã đủ để chạy baseline Nav2. Bước 12 thêm mắt cho tay máy và đi xuống tận con chip.
+
 Robot đã biết mình ở đâu ([AMCL](04_amcl.md), [SLAM](04_slam_mapping.md)). Chương này trả lời hai câu còn lại: **đi đường nào** (planner) và **bám đường đó ra sao** (controller), từ costmap đến mô-men khớp.
 
 !!! info "Mức kiểm chứng"
@@ -30,7 +35,7 @@ python3 -m pytest -q docs/scripts/test_planning_control.py docs/scripts/test_tra
 **Ký hiệu chung** (đơn vị SI): pose $\mathbf q=(x,y,\theta)$ trong frame `map`, m và rad. $v$ (m/s), $\omega$ (rad/s) là lệnh trong `base_link`. $h$ là cạnh ô lưới (m). $\kappa=\omega/v$ là độ cong (1/m), $R=1/\kappa$ là bán kính quay (m). $T$ là chu kỳ điều khiển (s).
 
 !!! tip "Chạy nền song song"
-    Khóa [ROS2 Nav2 with SLAM and Navigation](https://www.udemy.com/course/ros2-nav2-stack/) của Edouard Renard dạy thao tác Nav2 và chỉnh tham số. Học khóa đó để quen công cụ, dùng chương này để biết mỗi tham số nằm ở đâu trong công thức. Tác giả sách mới xem trang giới thiệu nên không ghi số bài giảng.
+    Khóa [ROS2 Nav2 with SLAM and Navigation](https://www.udemy.com/course/ros2-nav2-stack/) của Edouard Renard dạy thao tác Nav2. Học khóa đó để quen công cụ, dùng chương này để biết mỗi tham số nằm ở đâu trong công thức. Tác giả sách mới xem trang giới thiệu nên không ghi số bài giảng.
 
 ## 05.1. Không gian cấu hình và costmap {#costmap}
 
@@ -38,7 +43,7 @@ python3 -m pytest -q docs/scripts/test_planning_control.py docs/scripts/test_tra
 
 Robot có hình dạng, vật cản cũng có hình dạng. Kiểm tra va chạm giữa hai hình ở mỗi bước tìm đường thì chậm. Ý tưởng: **phình vật cản lên theo hình robot, rồi coi robot là một điểm**. Costmap là cách Nav2 làm việc đó trên lưới. Hiểu sai chỗ này là nguyên nhân của phần lớn ca "planner vẽ đường mà robot đứng im".
 
-### 05.1.2. Mental model
+### 05.1.2. Hình dung
 
 Lăn một cái đĩa quanh bàn ghế và tô mực vào tâm đĩa. Vùng tâm đĩa không bao giờ tới được chính là vật cản đã phình. Đi trong phần còn lại thì đĩa không chạm gì.
 
@@ -108,7 +113,7 @@ $$
 - Ngoài tầm nhìn: chỉ có $D$. Trong tầm nhìn mà không được đo lại: cảm biến đang nhìn xuyên qua chỗ đó, nên voxel già nhanh hơn. $t_m$ bị đẩy lùi mỗi vòng, vì vậy tuổi tăng **dồn**.
 - **Bẫy**: $D\,e^{-\tau}$ luôn dương. Với `decay_model: 1`, voxel ngoài tầm nhìn **không bao giờ** hết hạn, và nếu $a=0$ thì trong tầm nhìn cũng vậy. Muốn "tự quên" thì dùng `linear`.
 
-### 05.1.4. Pseudocode và code
+### 05.1.4. Mã giả và code
 
 ```text
 function INFLATE(occupied, r_in, r_inf, alpha):
@@ -206,7 +211,7 @@ Không có tia nào đi xuyên qua chỗ đó để xóa: vật nằm ngoài `ra
 
 Costmap là một đồ thị: mỗi ô là đỉnh, đi sang ô bên là cạnh có giá. Cần đường **rẻ nhất**, tìm nhanh, và trên bản đồ vừa đổi thì không phải tính lại từ đầu. Với xe không quay tại chỗ được, còn cần đường **lái được**.
 
-### 05.2.2. Mental model
+### 05.2.2. Hình dung
 
 Đổ nước ở điểm xuất phát: nước loang đều mọi phía (Dijkstra). Nghiêng mặt sàn về phía đích thì nước chảy về đó trước (A\*). Nghiêng quá tay thì nước tới nhanh nhưng có thể không theo đường ngắn nhất (Weighted A\*).
 
@@ -266,7 +271,7 @@ $k_m$ là chỗ khó nhất: robot đi từ $s_{old}$ sang $s_{new}$ thì $h(s_{
 
 **A\* không gian–thời gian.** Repo B điều phối nhiều AGV bằng WHCA\*: đỉnh là (ô, hướng, bước thời gian), ô đã bị robot khác giữ ở bước $t$ thì cấm (`_references/sorting-robot-sim/sim/traffic.py:144`). Heuristic là BFS ngược trên đồ thị đường một chiều (`_references/sorting-robot-sim/sim/traffic.py:112`), nên admissible. Đã chạy class thật với 400 cặp ô ngẫu nhiên, kho trống: 398 đường tối ưu, **2 đường dài hơn tối đa 2 bước** (ví dụ 49 so với 47). Nguyên nhân là `seen` được đánh dấu lúc **sinh** đỉnh (dòng 209) trong khi cạnh có giá khác nhau (đi 1, quay 2, lùi 3): đường tới trước chưa chắc rẻ hơn. Sửa thành so $g$ trên một bản sao thì cả 400 đều tối ưu.
 
-### 05.2.4. Pseudocode và code
+### 05.2.4. Mã giả và code
 
 ```text
 function ASTAR(start, goal, w):
@@ -417,7 +422,7 @@ Không bắt buộc. Cần khi: kéo rơ-moóc, thân dài khó quay trong hành
 
 Tay máy 5 khớp, chia mỗi khớp 100 mức là $100^5=10^{10}$ ô: không lưu nổi lưới. Nhưng **thử một cấu hình có va chạm không** thì chỉ mất cỡ micro đến mili giây. Vậy hãy lấy mẫu rồi nối lại, thay vì dựng cả không gian.
 
-### 05.3.2. Mental model
+### 05.3.2. Hình dung
 
 Người lạc trong sương ném đá ra một hướng ngẫu nhiên, đi về phía đá một bước nếu không vấp, đánh dấu chỗ đứng rồi lặp lại. Vùng chưa ai tới rộng thì hay trúng đá hơn, nên cây tự lan về chỗ trống.
 
@@ -513,7 +518,7 @@ flowchart TB
 - `StateValidityChecker::isValid` gọi `PlanningScene`. OMPL không biết gì về hình học robot.
 - Cạnh được kiểm tra **rời rạc**: mỗi bước dài `longest_valid_segment_fraction` × "độ rộng" không gian. Với một nhóm khớp quay, độ rộng là **tổng** hành trình các khớp, và khoảng cách giữa hai cấu hình là tổng $|\Delta q_j|$.
 
-### 05.3.4. Pseudocode và code
+### 05.3.4. Mã giả và code
 
 ```text
 function RRT_STAR(start, goal, n):
@@ -612,7 +617,7 @@ Khi elip phủ kín bản đồ: đích xa so với kích thước bản đồ, 
 
 Planner trả về một dãy điểm: có hình dạng, chưa có thời gian, thường gãy góc. Động cơ thì cần biết **ở thời điểm $t$ phải ở đâu và chạy nhanh bao nhiêu**. Gãy góc nghĩa là vận tốc phải nhảy, tức gia tốc vô hạn: robot giật, bánh trượt, servo kêu.
 
-### 05.4.2. Mental model
+### 05.4.2. Hình dung
 
 Tách hai việc: **đường ray** (hình học, $\mathbf q(s)$) và **lịch chạy tàu** (thời gian, $s(t)$). Uốn ray cho mềm trước, rồi xếp lịch nhanh nhất mà không vượt giới hạn ở khúc cua.
 
@@ -726,7 +731,7 @@ Dòng cuối: bốn đoạn jerk dài bằng nhau $t_j$. Hai đoạn đầu đi 
 
 Ruckig giải bài này cho trạng thái đầu và cuối **bất kỳ** (kể cả đang chạy, đang tăng tốc), đồng bộ mọi khớp, đủ nhanh để tính lại mỗi chu kỳ điều khiển.
 
-### 05.4.4. Pseudocode và code
+### 05.4.4. Mã giả và code
 
 ```text
 function TOPP(path q(s), v_max, a_max):
@@ -850,7 +855,7 @@ Mỗi lần dừng phải triệt tiêu vận tốc, gia tốc và jerk rồi d�
 
 Đường đã có, giờ mỗi 0.1 s phải ra một cặp $(v,\omega)$. Controller phải kéo robot về đường khi lệch, chậm lại ở khúc cua, và tránh vật mà global planner chưa thấy.
 
-### 05.5.2. Mental model
+### 05.5.2. Hình dung
 
 Người lái xe nhìn vào một điểm phía trước chứ không nhìn mũi xe. Nhìn gần thì đánh lái gắt, xe lắc. Nhìn xa thì êm nhưng cắt cua. Bốn họ controller khác nhau ở việc họ **tưởng tượng** gì trước khi đánh lái:
 
@@ -977,7 +982,7 @@ $$
 - Chỉ cần **tính được** $S$, không cần đạo hàm. Va chạm, bậc thang, luật tùy ý đều cho vào được.
 - Chuỗi lệnh dịch một bước làm điểm khởi đầu cho chu kỳ sau (warm start), nên một vòng lặp mỗi chu kỳ là đủ.
 
-### 05.5.4. Pseudocode và code
+### 05.5.4. Mã giả và code
 
 ```text
 function MPPI(pose, U):
@@ -1185,7 +1190,7 @@ Lệnh $(v,\omega)$ hay quỹ đạo khớp chỉ là mong muốn. Biến mong m
 | MPC | Như LQR nhưng có **ràng buộc** | Mô hình và máy tính đủ nhanh |
 | Computed torque | Khử phi tuyến và liên kết giữa các khớp | $M,C,\mathbf g$ và động cơ điều khiển được mô-men |
 
-### 05.6.2. Mental model
+### 05.6.2. Hình dung
 
 PID nhìn quá khứ và hiện tại. LQR đã tính sẵn mọi tương lai, nhưng tin rằng mình muốn gì được nấy. MPC mỗi chu kỳ lại tính tương lai gần, có kể đến giới hạn. Computed torque đeo kính vào để tay máy cong vẹo trông như hai khối trượt thẳng, rồi mới điều khiển.
 
@@ -1208,7 +1213,7 @@ flowchart TB
 
 ### 05.6.3. Giải phẫu
 
-#### PID: back-calculation
+#### PID: chống windup bằng tính ngược (back-calculation)
 
 Đạo hàm trên phép đo, lọc thông thấp và chống windup bằng **kẹp** (ngừng tích phân khi bão hòa) đã có đủ dẫn xuất ở mục [2.4](02_wheel_speed_pid.md#24-pid-roi-rac-va-cach-chon-he-so) và [2.5](02_wheel_speed_pid.md#windup). Ở đây thêm cách còn lại. Gọi $u$ là đầu ra chưa kẹp, $u_{sat}$ là đầu ra đã kẹp:
 
@@ -1337,7 +1342,7 @@ Bài toán lồi nên KKT là đủ. ∎ Phạt **bậc nhất** mới có tính
 
 **MPC phi tuyến.** Mô hình thật $\dot e_y=v\sin e_\theta$. Tuyến tính hóa quanh chuỗi lệnh đang có, giải QP cho **số gia**, cộng vào, lặp vài lần (SQP, Gauss–Newton). Giữ chuỗi lệnh cũ làm điểm đầu cho chu kỳ sau.
 
-#### Computed Torque Control
+#### Điều khiển theo mô-men tính sẵn (CTC)
 
 Động lực học tay máy ([mục 02.7](02_kinematics_dynamics.md#dynamics)): $M(\mathbf q)\ddot{\mathbf q}+C(\mathbf q,\dot{\mathbf q})\dot{\mathbf q}+\mathbf g(\mathbf q)=\boldsymbol\tau$. Đặt $\mathbf e=\mathbf q_d-\mathbf q$ và chọn
 
@@ -1375,7 +1380,7 @@ $$
 
 Sai số tĩnh là trường hợp riêng: $K_p^{-1}\hat M^{-1}\tilde{\mathbf g}$. Tăng $\omega_n$ thì giảm, cho đến khi gặp trễ và độ đàn hồi của hộp số.
 
-### 05.6.4. Pseudocode và code
+### 05.6.4. Mã giả và code
 
 ```text
 function MPC_STEP(x0):                       function CTC_STEP(q, qd, ref):
@@ -1571,13 +1576,13 @@ Vì nó bị buộc giữ $|e_\theta|\le0.6$, một ràng buộc LQR không có,
 Võng xuống một lượng gần $K_p^{-1}\hat M^{-1}\tilde{\mathbf g}$, thay đổi theo tư thế. Sửa: cập nhật khối lượng vào mô hình khi kẹp vật, hoặc thêm khâu tích phân có anti-windup.
 </details>
 
-## 05.7. Chọn planner và controller {#choose}
+## 05.7. Chọn bộ tìm đường và bộ bám đường {#choose}
 
 ### 05.7.1. Tại sao cần
 
 Không có thuật toán tốt nhất, chỉ có thuật toán hợp với **thân robot**, **môi trường** và **máy tính** đang có. Chọn sai thì chỉnh tham số bao lâu cũng không cứu được.
 
-### 05.7.2. Mental model
+### 05.7.2. Hình dung
 
 ```mermaid
 flowchart TB

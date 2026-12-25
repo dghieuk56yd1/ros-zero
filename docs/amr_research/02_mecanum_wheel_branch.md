@@ -1,4 +1,9 @@
-# AMR 2. Nhánh chuyển đổi sang bánh Mecanum
+# AMR 2. Chuyển sang bánh Mecanum
+
+!!! abstract "Bước 21/21 · Tầng 6: Nâng cấp và nghiên cứu"
+    - **Cần có trước**: [Bước 20](01_algorithm_upgrades.md), phương trình bánh ([mục 02.8](../book/02_kinematics_dynamics.md#bases)), ba mô hình bánh Mecanum ([MuJoCo 02.7](../mujoco/02_physics_contacts_solvers.md#wheels)).
+    - **Học xong làm được**: viết động học, phát hiện bánh hỏng, cấu hình Nav2 cho xe đi mọi hướng, và quyết định có nên đổi bánh không.
+    - **Sau bước này**: hết lộ trình. Chọn đề tài ở [mục 7 của Lộ trình](../roadmap.md#thesis).
 
 Bốn bánh, con lăn nghiêng 45°, xe đi được mọi hướng mà không cần quay đầu. Trang này trả lời ba câu: đổi được gì, mất gì, và phải sửa **chính xác** những dòng nào trong repo A.
 
@@ -61,7 +66,7 @@ Không. Hành lang đủ rộng để quay, ron gạch làm con lăn rung, và l
 
 **Tại sao cần.** Bốn bánh giống hệt nhau có thể lắp theo hai cách. Cả hai đều chạy thẳng tốt. Một cách **không quay được**.
 
-**Mental model.** Mỗi bánh chỉ đẩy được dọc theo trục con lăn đang chạm đất. Bốn mũi tên lực quấn quanh tâm xe thì xoay được. Bốn mũi tên chĩa qua tâm thì không.
+**Hình dung.** Mỗi bánh chỉ đẩy được dọc theo trục con lăn đang chạm đất. Bốn mũi tên lực quấn quanh tâm xe thì xoay được. Bốn mũi tên chĩa qua tâm thì không.
 
 ```mermaid
 flowchart TB
@@ -208,7 +213,7 @@ $\hat\omega_{rr}=\omega_{fl}+\omega_{fr}-\omega_{rl}=5$ rad/s: xe đi thẳng 0.
 
 **Tại sao cần.** "$e_{null}=0$ thì không trượt" là câu sai phổ biến nhất về bánh Mecanum. Phần lớn sự cố thật **không** hiện lên $e_{null}$.
 
-**Mental model.** Bốn nhân chứng kể cùng một câu chuyện. $e_{null}$ chỉ kiểm tra lời khai có **khớp nhau** không, không kiểm tra câu chuyện có thật không. Muốn biết thật hay không phải hỏi người ngoài: gyro, gia tốc kế, LiDAR.
+**Hình dung.** Bốn nhân chứng kể cùng một câu chuyện. $e_{null}$ chỉ kiểm tra lời khai có **khớp nhau** không, không kiểm tra câu chuyện có thật không. Muốn biết thật hay không phải hỏi người ngoài: gyro, gia tốc kế, LiDAR.
 
 ```mermaid
 flowchart TB
@@ -396,7 +401,7 @@ Khi hướng quan trọng hơn đường đi: camera phải nhìn vào vật, ho
 
 **Tại sao cần.** Lệnh dạt trái 1 m, xe đi 0.97 m và xoay 1.7°. Lặp lại vẫn đúng như vậy. Đó là vật lý, không phải nhiễu.
 
-**Mental model.** Đi thẳng: con lăn không quay, bánh Mecanum là bánh thường. Dạt ngang: mỗi con lăn quay nhanh hơn cả xe, và mỗi bánh phải kéo lê cản của chính con lăn đó.
+**Hình dung.** Đi thẳng: con lăn không quay, bánh Mecanum là bánh thường. Dạt ngang: mỗi con lăn quay nhanh hơn cả xe, và mỗi bánh phải kéo lê cản của chính con lăn đó.
 
 ### Dẫn xuất
 
@@ -548,7 +553,7 @@ Với `robot_localization`, tương đương là điền `twist.covariance` tron
 Chỉ với IMU và encoder thì nó gần như không quan sát được: gia tốc kế có bias, không cho vận tốc tuyệt đối. Bộ lọc sẽ đổ lỗi qua lại giữa $\eta_y$ và bias. Có LiDAR odometry thì làm được.
 </details>
 
-## N2.8. Nav2 và AMCL cho xe holonomic {#nav2}
+## N2.8. Nav2 và AMCL cho xe đi được mọi hướng (holonomic) {#nav2}
 
 **Mốc**: chọn plugin và tham số thuộc khóa học, ở dạng vi sai. Mọi giá trị holonomic dưới đây là phần vượt.
 
@@ -585,7 +590,7 @@ Hai điều rút từ công thức này:
 
 *Tính.* Sau khi hiệu chuẩn $\eta$, sai số khi dạt khoảng 1 %, có sự cố trượt thì tới cỡ 20 %. Lấy $\alpha_3=\alpha_5=0.04$ (20 %), $\alpha_2=0.01$ (0.1 rad/m).
 
-### Controller
+### Bộ bám đường (controller)
 
 **Hộp nằm trong bát diện.** Nav2 giới hạn từng trục, bánh thì giới hạn tổng. Chọn hộp sao cho **góc xa nhất** vẫn hợp lệ:
 
@@ -612,7 +617,7 @@ $0.25+0.15+0.2115\cdot0.45=0.495$. ✓ MPPI có `ConstraintCritic`, nhưng nó c
 | Biết giới hạn bánh | không, chọn hộp | không, chọn hộp | có |
 | Vật cản | tốt | trung bình, chỉ thử vận tốc hằng | phải tự thêm |
 
-### Costmap và footprint
+### Costmap và hình bao xe (footprint)
 
 - Xe vi sai chỉ quét theo cung. Xe holonomic có thể dạt vào chỗ mà **góc xe** chạm trước. Phải dùng `footprint` đa giác, không dùng `robot_radius`, và `consider_footprint: true` trong `CostCritic`.
 - `NavfnPlanner` (`_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:258`) tìm đường cho một điểm. Hành lang hẹp hơn đường kính ngoại tiếp 0.42 m thì cần planner biết hướng: `SmacPlannerLattice` có bộ primitive `omni` sẵn trong Humble. `SmacPlannerHybrid` là cho xe có bán kính quay.

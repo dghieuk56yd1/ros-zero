@@ -1,4 +1,4 @@
-# 00. Kiểm kê thực tế các nguồn tham chiếu
+# Bản kiểm kê các nguồn tham chiếu
 
 Mọi dữ kiện dưới đây lấy từ file đã đọc trong `_references/` hoặc từ lệnh đã chạy trong phiên kiểm kê ngày 2026-12-24. Chỗ nào chỉ suy ra từ code, chưa tái hiện, được ghi rõ **[đọc code]**. Chỗ nào đã chạy để kiểm chứng được ghi **[đã chạy]**.
 
@@ -429,7 +429,7 @@ Sách tiếng Anh của Pouya Mansournia, robot xuyên suốt tên ARCHO (AMR kh
 
 | Mã | Vấn đề | Nguồn |
 |---|---|---|
-| D-01 | Hiệu chỉnh bán kính bánh **ngược chiều**: ra lệnh 5 m, thực đi 4.8 m, sách nhân bán kính với $5/4.8$. Dẫn xuất đúng: odometry báo $r_{cũ}\,\theta = 5$ còn thực tế $r\,\theta = 4.8$, nên $r = r_{cũ}\cdot\frac{4.8}{5}$. Repo A cài đặt đúng ở `_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/scripts/calibrate_odom.py:70` | `_references/ros2-zero-to-robot/18-sim-to-real.html` mục 18.5 |
+| D-01 | Hiệu chỉnh bán kính bánh **ngược chiều**: ra lệnh 5 m, thực đi 4.8 m, sách nhân bán kính với $5/4.8$. Dẫn xuất đúng: với $r_0$ là bán kính cũ, odometry báo $r_0\,\theta = 5$ còn thực tế $r\,\theta = 4.8$, nên $r = r_0\cdot\frac{4.8}{5}$. Repo A cài đặt đúng ở `_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/scripts/calibrate_odom.py:70` | `_references/ros2-zero-to-robot/18-sim-to-real.html` mục 18.5 |
 | D-02 | Mục hiệu chỉnh khoảng cách bánh nêu ví dụ 330° nhưng không đưa công thức | `_references/ros2-zero-to-robot/18-sim-to-real.html:260` |
 | D-03 | Cả `diff_drive_controller` (`enable_odom_tf: true`) và EKF (`publish_tf: true`) cùng phát `odom` → `base_link`, trái với quy tắc chính sách nêu ở chương 5 | `_references/ros2-zero-to-robot/08-ros2-control.html:295`, `_references/ros2-zero-to-robot/09-odometry-sensor-fusion.html:250`, `_references/ros2-zero-to-robot/05-tf2-coordinate-frames.html:303` |
 | D-04 | Footprint Nav2 có nửa bề rộng 0.18 m, nhỏ hơn mép ngoài bánh (khoảng 0.22 m) | `_references/ros2-zero-to-robot/11-navigation2.html:219` |
