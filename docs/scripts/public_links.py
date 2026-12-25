@@ -21,9 +21,10 @@ def on_post_page(output, page, config):
 
 
 def on_post_build(config):
-    site = Path(config["site_dir"])
+    site, source = Path(config["site_dir"]), Path(config["docs_dir"])
     for path in sorted((site / "scripts").rglob("*")):
         if path.is_file() and path.suffix != ".html":
             target = site / "docs" / path.relative_to(site)
             target.parent.mkdir(parents=True, exist_ok=True)
+            path.chmod((source / path.relative_to(site)).stat().st_mode)  # MkDocs drops the executable bit
             path.rename(target)
