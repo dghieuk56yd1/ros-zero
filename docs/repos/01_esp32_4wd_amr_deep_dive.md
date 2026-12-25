@@ -582,7 +582,7 @@ Ba tham số giả định theo thứ tự ảnh hưởng: mô-men hãm (L298N s
 
 ## Nguồn
 
-- Mã nguồn repo ở commit ghi trong [`CLAUDE.md`](https://github.com/duonghieuk56yd1-ai/ros-zero/blob/main/CLAUDE.md), đọc trực tiếp.
+- Mã nguồn repo ở commit ghi trong [bản kiểm kê](../00_audit_inventory.md), đọc trực tiếp.
 - `nav2_bringup/launch/navigation_launch.py`, nhánh `humble`: <https://github.com/ros-navigation/navigation2/blob/humble/nav2_bringup/launch/navigation_launch.py>
 - REP-103: <https://www.ros.org/reps/rep-0103.html>, REP-105: <https://www.ros.org/reps/rep-0105.html>, REP-117: <https://www.ros.org/reps/rep-0117.html>
 - R. C. Coulter, *Implementation of the Pure Pursuit Path Tracking Algorithm*, CMU-RI-TR-92-01, 1992.

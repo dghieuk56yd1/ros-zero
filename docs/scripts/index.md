@@ -6,6 +6,7 @@ Code chạy được dùng trong sách và công cụ kiểm tra. Chạy từ th
 |---|---|
 | [`check_references.py`](check_references.py) | Kiểm tra mọi đường dẫn `_references/...` đã trích có tồn tại, số dòng nằm trong file |
 | [`check_path.py`](check_path.py) | Kiểm tra thứ tự 21 bước khớp nhau giữa `mkdocs.yml`, khung đầu trang và [lộ trình](../roadmap.md) |
+| [`public_links.py`](public_links.py) | Hook của MkDocs cho bản công khai (`mkdocs.public.yml`): link tới file code mở trên GitHub thay vì tải về |
 | [`gen_yaml_appendix.py`](gen_yaml_appendix.py) | Sinh [phụ lục tham số YAML](../repos/yaml_parameters.md) (cần PyYAML) |
 | [`ros_env.sh`](ros_env.sh) | Nạp ROS 2 và workspace an toàn trong script, dùng ở [Linux từ số 0](../01_linux_ubuntu_from_zero.md) (`source`, không chạy trực tiếp) |
 | [`run_robot.sh`](run_robot.sh) | Chạy nhiều node, một node chết thì dừng hết, không để lại node mồ côi |
